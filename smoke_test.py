@@ -154,15 +154,19 @@ with sync_playwright() as p:
     page.evaluate('__testStart__(1)')
     page.evaluate('__testStep__(20, -3.05)')
     assert page.evaluate('__MBS_TEST__.getState()') == 'boss', 'lane boss must start'
+    # Reset the visual fixture to phase one: the approach duration varies by
+    # route, while these assertions deliberately cover the two firing cues.
+    page.evaluate("() => { game.bossPhase=1; game.bossClock=0; game.x=-3.05; targetX=-3.05; hudUpdate(); }")
     assert page.locator('#gatePreview').is_hidden(), 'gate forecast must not distract during boss phase'
     assert page.locator('#bossDirective').is_visible()
     assert 'FUERA DE ALCANCE' in page.locator('#bossDirective').inner_text()
     before = page.evaluate('__MBS_TEST__.getSnapshot().bossHp')
-    page.evaluate('__testStep__(0.8,-3.05)')
+    page.evaluate('__testStep__(0.6,-3.05)')
     assert page.evaluate('__MBS_TEST__.getSnapshot().bossHp') == before, 'outside lane must not damage boss'
-    page.evaluate('__testStep__(0.8,0)')
-    assert page.evaluate('__MBS_TEST__.getSnapshot().bossHp') < before, 'center firing must damage boss'
+    page.evaluate("() => { game.bossPhase=1; game.bossClock=0; game.x=0; targetX=0; hudUpdate(); }")
     assert 'EN MIRA' in page.locator('#bossDirective').inner_text()
+    page.evaluate('__testStep__(0.6,0)')
+    assert page.evaluate('__MBS_TEST__.getSnapshot().bossHp') < before, 'center firing must damage boss'
     print('OK boss requires center firing lane while leaving room to dodge')
     # A mid-level sentry must place an advance red warning on the
     # current lane. Staying still causes casualties; moving after the
