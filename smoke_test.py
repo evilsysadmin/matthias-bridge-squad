@@ -111,6 +111,12 @@ with sync_playwright() as p:
         page.mouse.move(width / 2 + projected_scale * 1.65, height * .75)
         page.evaluate('__testStep__(1)')
         assert abs(page.evaluate('__MBS_TEST__.getSnapshot().x') - 1.65) < .03
+        # The next gate's real outcomes are repeated in the HUD while there
+        # is still time to steer, rather than relying on tiny perspective text.
+        assert page.locator('#gatePreview').is_visible()
+        preview = page.locator('#gatePreview').inner_text()
+        assert 'PUERTA' in preview and 'IZQ' in preview and 'DER' in preview
+        assert 'MEJOR: IZQ' in preview, preview
         # The mathematical forecast must use the exact gameplay operation.
         assert page.evaluate('__MBS_TEST__.gateOutcome(7, {op:"+", n:11})') == 18
         assert page.evaluate('__MBS_TEST__.gateOutcome(7, {op:"×", n:2})') == 14
@@ -148,6 +154,7 @@ with sync_playwright() as p:
     page.evaluate('__testStart__(1)')
     page.evaluate('__testStep__(20, -3.05)')
     assert page.evaluate('__MBS_TEST__.getState()') == 'boss', 'lane boss must start'
+    assert page.locator('#gatePreview').is_hidden(), 'gate forecast must not distract during boss phase'
     before = page.evaluate('__MBS_TEST__.getSnapshot().bossHp')
     page.evaluate('__testStep__(0.8,-3.05)')
     assert page.evaluate('__MBS_TEST__.getSnapshot().bossHp') == before, 'outside lane must not damage boss'

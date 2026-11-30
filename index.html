@@ -17,7 +17,7 @@
     .brand strong{display:block;font-weight:900;font-size:clamp(12px,1.5vw,17px);letter-spacing:.1em;line-height:1.15}.brand small{color:#b1dacd;font-size:10px;letter-spacing:.22em;font-weight:900}
     .scoreboard{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.stat{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:74px;padding:8px 14px;background:rgba(8,30,34,.68);border:1px solid #c6ffde2a;border-radius:12px;backdrop-filter:blur(12px);box-shadow:0 4px 24px #0002}.stat .value{font-size:clamp(18px,2.2vw,26px);font-weight:950;line-height:1.15;font-variant-numeric:tabular-nums}.stat .label{font-size:9px;font-weight:900;letter-spacing:.17em;color:#9dcac6;margin-top:4px}.stat.soldiers .value{color:var(--aqua)}.stat.attack .value{color:var(--orange)}
     .actions{display:flex;gap:7px;pointer-events:auto}.iconbtn{display:grid;place-items:center;width:43px;height:43px;border-radius:12px;background:#071b229c;border:1px solid #c6ffde40;color:#ebfff4;font-size:18px;cursor:pointer;backdrop-filter:blur(10px);transition:background .14s,transform .14s}.iconbtn:hover,.iconbtn:focus-visible{background:#305b59;transform:translateY(-1px)}.iconbtn:disabled{opacity:.4;cursor:default}
-    .bottom{display:flex;flex-direction:column;align-items:center;gap:10px}.guard-chip{font-size:11px;font-weight:900;letter-spacing:.08em;color:#f1ffcb;text-shadow:0 2px 9px #092b24;padding:5px 12px;border:1px solid #d8fa9f70;border-radius:18px;background:#214b3eb8}.guard-chip[hidden]{display:none}.progress{height:9px;width:min(560px,70vw);background:#103c43b5;border:1px solid #d4ffed4d;border-radius:50px;overflow:hidden}.bar{height:100%;width:0;background:linear-gradient(90deg,#66e3ca,#d5f67a);border-radius:inherit;transition:width .2s;box-shadow:0 0 20px #d2ff89}
+    .bottom{display:flex;flex-direction:column;align-items:center;gap:10px}.gate-preview,.guard-chip{font-size:11px;font-weight:900;letter-spacing:.08em;text-shadow:0 2px 9px #092b24;padding:5px 12px;border-radius:18px}.gate-preview{max-width:min(620px,88vw);border:1px solid #9eeedb70;background:#0d3e3dbd;color:#eaffc4;text-align:center;font-variant-numeric:tabular-nums}.gate-preview[data-best="left"]{border-left-color:#d9fa83}.gate-preview[data-best="right"]{border-right-color:#d9fa83}.guard-chip{color:#f1ffcb;border:1px solid #d8fa9f70;background:#214b3eb8}.gate-preview[hidden],.guard-chip[hidden]{display:none}.progress{height:9px;width:min(560px,70vw);background:#103c43b5;border:1px solid #d4ffed4d;border-radius:50px;overflow:hidden}.bar{height:100%;width:0;background:linear-gradient(90deg,#66e3ca,#d5f67a);border-radius:inherit;transition:width .2s;box-shadow:0 0 20px #d2ff89}
     .lowerrow{width:100%;display:flex;align-items:end;justify-content:space-between;gap:12px}.toast{display:flex;align-items:center;gap:11px;max-width:570px;border:1px solid #c8fff23d;background:#06252bb8;border-radius:13px;padding:11px 15px;backdrop-filter:blur(12px);color:#efffef;font-size:clamp(11px,1.3vw,13px);font-weight:600;line-height:1.4;box-shadow:0 9px 32px #001c24a8}.toast .mhead{font-size:25px}.toast b{color:#dbffa1}.hint{color:#e0eee8;font-size:11px;font-weight:700;letter-spacing:.07em;text-shadow:0 2px 6px #03181c;text-align:right}
     .screen{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:18px;background:radial-gradient(ellipse at center,#0b303299,#03131be5 68%);backdrop-filter:blur(8px)}.screen[hidden],.hud[hidden],.toast[hidden]{display:none!important}
     .modal{position:relative;width:min(580px,96vw);max-height:min(92dvh,900px);overflow:auto;padding:clamp(25px,5vw,43px);border:1px solid #beffcf55;border-radius:25px;background:linear-gradient(155deg,rgba(16,55,55,.96),rgba(5,23,32,.97) 70%);box-shadow:0 25px 110px #000b,0 0 60px #7bf7be18;scrollbar-color:#3a766b transparent}
@@ -45,6 +45,7 @@
     <div class="actions"><button class="iconbtn" id="muteBtn" title="Silenciar audio (M)" aria-label="Silenciar audio">♪</button><button class="iconbtn" id="pauseBtn" title="Pausa (P)" aria-label="Pausar">Ⅱ</button></div>
   </div>
   <div class="bottom">
+    <div class="gate-preview" id="gatePreview" role="status" aria-live="polite" hidden></div>
     <div class="progress" role="progressbar" aria-label="Progreso de nivel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="bar" id="progressBar"></div></div>
     <div class="guard-chip" id="heroGuard" role="status" aria-live="polite" hidden>🛡 HÉROE · ESCUDO LISTO</div>
     <div class="lowerrow"><div class="toast" id="toast"><span class="mhead">♟</span><span id="toastText"><b>Matthias:</b> Formación, desgraciados.</span></div><span class="hint" id="controlHint">ARRASTRA / RATÓN / A · D PARA MOVERTE</span></div>
@@ -55,7 +56,7 @@
 (() => {
   'use strict';
   const $=s=>document.querySelector(s), canvas=$('#game'), ctx=canvas.getContext('2d',{alpha:false});
-  const ui={hud:$('#hud'),screen:$('#screen'),modal:$('#modal'),stage:$('#stageNo'),count:$('#soldierCount'),atk:$('#attackValue'),guard:$('#heroGuard'),prog:$('#progressBar'),progress:$('.progress'),toast:$('#toast'),toastText:$('#toastText'),mute:$('#muteBtn'),pause:$('#pauseBtn')};
+  const ui={hud:$('#hud'),screen:$('#screen'),modal:$('#modal'),stage:$('#stageNo'),count:$('#soldierCount'),atk:$('#attackValue'),guard:$('#heroGuard'),gate:$('#gatePreview'),prog:$('#progressBar'),progress:$('.progress'),toast:$('#toast'),toastText:$('#toastText'),mute:$('#muteBtn'),pause:$('#pauseBtn')};
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
   const rand=(seed)=>{let s=seed>>>0;return()=>{s=(Math.imul(1664525,s)+1013904223)>>>0;return s/4294967296}};
   const safeRead=(key,fallback)=>{try{const data=JSON.parse(localStorage.getItem(key));return data??fallback}catch{return fallback}};
@@ -89,6 +90,16 @@
     if(gate.op==='−')return Math.max(1,troops-gate.n);
     if(gate.op==='÷')return Math.max(1,Math.floor(troops/gate.n));
     return troops;
+  }
+
+  function nextGateForecast(){
+    const gate=game?.groups.find(candidate=>!candidate.used);
+    const distance=gate?gate.z-game.world:Infinity;
+    if(!gate||state!=='playing'||distance<=0||distance>34)return null;
+    const left=gateOutcome(game.troops,gate.left),right=gateOutcome(game.troops,gate.right);
+    const best=left===right?'either':left>right?'left':'right';
+    const preferred=best==='left'?'IZQ':best==='right'?'DER':'IGUALES';
+    return {best,label:`PUERTA · IZQ ${gate.left.op}${gate.left.n} → ${left} · DER ${gate.right.op}${gate.right.n} → ${right} · MEJOR: ${preferred}`};
   }
 
   function levelData(n){
@@ -131,7 +142,7 @@
   ui.modal.addEventListener('click',e=>{const b=e.target.closest('button[data-action]');if(!b||b.disabled)return;const action=b.dataset.action; audio('tap');if(action==='menu')mainMenu();else if(action==='levels')levelsMenu();else if(action==='pick'){selectedStage=Number(b.dataset.level);levelsMenu();}else if(action==='play'||action==='retry'){start(selectedStage)}else if(action==='next'){selectedStage=Math.min(12,game.n+1);start(selectedStage)}else if(action==='resume'){state=game.bossPhase?'boss':'playing';hideScreen()}else if(action==='reset'){if(confirm('¿Borrar estrellas y niveles desbloqueados de este navegador?')){progress={unlocked:1,stars:Array(12).fill(0),best:Array(12).fill(0),wins:0};selectedStage=1;save(PROGRESS_KEY,progress);levelsMenu();}}});
   function start(n){selectedStage=n;game=makeGame(n);fx=[];floats=[];targetX=game.x;keys.clear();state='playing';hideScreen();ui.stage.textContent=String(n).padStart(2,'0');say(`<b>Matthias:</b> ${['¡En formación, zopencos!','Que nadie se quede atrás.','Mis peones valen más que vuestra dignidad.','El puente es mío. Solo falta tomarlo.'][n%4]}`,4);audio('start');canvas.focus({preventScroll:true});}
   function say(html,seconds=2.7){toastMessage=html;toastUntil=t+seconds;ui.toastText.innerHTML=html;ui.toast.hidden=false;}
-  function hudUpdate(){if(!game)return;ui.count.textContent=game.troops;ui.atk.textContent=game.attack.toFixed(1)+'×';const p=clamp(game.world/(game.length-14)*100,0,100);ui.prog.style.width=p.toFixed(1)+'%';ui.progress.setAttribute('aria-valuenow',Math.round(p));ui.guard.hidden=!game.heroGuard;ui.toast.hidden=t>toastUntil;ui.mute.textContent=settings.muted?'♩':'♫';}
+  function hudUpdate(){if(!game)return;ui.count.textContent=game.troops;ui.atk.textContent=game.attack.toFixed(1)+'×';const p=clamp(game.world/(game.length-14)*100,0,100);ui.prog.style.width=p.toFixed(1)+'%';ui.progress.setAttribute('aria-valuenow',Math.round(p));ui.guard.hidden=!game.heroGuard;const preview=nextGateForecast();ui.gate.hidden=!preview;if(preview){if(ui.gate.textContent!==preview.label)ui.gate.textContent=preview.label;ui.gate.dataset.best=preview.best;}else delete ui.gate.dataset.best;ui.toast.hidden=t>toastUntil;ui.mute.textContent=settings.muted?'♩':'♫';}
   function audio(what){if(settings.muted)return;try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==='suspended')audioCtx.resume();const now=audioCtx.currentTime,o=audioCtx.createOscillator(),g=audioCtx.createGain(),v={tap:[380,.045,.026],start:[490,.18,.07],gate:[680,.16,.055],hurt:[110,.24,.08],boost:[960,.21,.07],hit:[165,.07,.024],win:[740,.48,.08],lose:[125,.5,.09]}[what]||[370,.1,.03];o.type=(what==='hurt'||what==='lose')?'sawtooth':'sine';o.frequency.setValueAtTime(v[0],now);o.frequency.exponentialRampToValueAtTime(what==='lose'?60:Math.max(70,v[0]*.65),now+v[1]);g.gain.setValueAtTime(.0001,now);g.gain.exponentialRampToValueAtTime(v[2],now+.012);g.gain.exponentialRampToValueAtTime(.0001,now+v[1]);o.connect(g);g.connect(audioCtx.destination);o.start(now);o.stop(now+v[1]+.015);}catch{}}
   ui.mute.addEventListener('click',()=>{settings.muted=!settings.muted;save(SETTINGS_KEY,settings);hudUpdate();if(!settings.muted)audio('tap');});
   ui.pause.addEventListener('click',()=>{if(state==='playing'||state==='boss')pauseMenu()});
