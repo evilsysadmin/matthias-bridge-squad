@@ -181,10 +181,14 @@ with sync_playwright() as p:
     page.evaluate('__testStep__(.1,0)')
     warning=page.evaluate('__testSentryState__()')
     assert warning['aimX']==0 and 0 < warning['windup'] <= 1, warning
+    assert page.locator('#threatDirective').is_visible()
+    assert 'TIRADOR FIJANDO' in page.locator('#threatDirective').inner_text()
+    assert 'DERECHA' in page.locator('#threatDirective').inner_text()
     before=warning['troops']
     page.evaluate('__testStep__(1.1,0)')
     hit=page.evaluate('__testSentryState__()')
     assert hit['troops'] < before and hit['windup']==0, (warning,hit)
+    assert page.locator('#threatDirective').is_hidden()
     print('OK mid-level sentry telegraphs and damages a stationary squad')
 
     page.evaluate('__testSetupSentry__()')
@@ -194,6 +198,7 @@ with sync_playwright() as p:
     dodged=page.evaluate('__testSentryState__()')
     assert dodged['troops']==troops and dodged['score']>=35, dodged
     assert dodged['aimX'] is None and dodged['windup']==0
+    assert page.locator('#threatDirective').is_hidden()
     print('OK dodging the fixed red marker preserves troops')
 
     page.evaluate('__testSetupSentry__()')
