@@ -142,7 +142,15 @@ with sync_playwright() as p:
         assert page.evaluate('__MBS_TEST__.getState()') == 'won'
         assert page.evaluate('__MBS_TEST__.getProgress().unlocked') == 2
         assert page.evaluate('__MBS_TEST__.getProgress().stars[0]') == 3
-        page.locator('[data-action="next"]').click()
+        # The record is persisted for replay motivation and must be visible
+        # from the real level selector, not only on the immediately prior
+        # victory panel.
+        page.locator('[data-action="levels"]').click()
+        first_level = page.locator('button.level[data-level="1"]')
+        assert 'MEJOR ' in first_level.inner_text()
+        assert page.locator('button.level[data-level="2"]').is_enabled()
+        page.locator('button.level[data-level="2"]').click()
+        page.locator('[data-action="play"]').click()
         assert page.evaluate('__MBS_TEST__.getSnapshot().level') == 2
         assert not errors, errors
         page.close()
