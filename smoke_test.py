@@ -109,6 +109,7 @@ with sync_playwright() as p:
         page.locator('[data-action="levels"]').click()
         assert page.locator('button.level').count() == 12
         assert page.locator('button.level:not([disabled])').count() == 1
+        assert '18 tropas' in page.locator('#starTarget').inner_text()
         page.locator('[data-action="play"]').click()
         assert page.evaluate('__MBS_TEST__.getState()') == 'playing'
         # Pointer coordinates must map to the leader's projected position,
@@ -150,6 +151,7 @@ with sync_playwright() as p:
         assert 'MEJOR ' in first_level.inner_text()
         assert page.locator('button.level[data-level="2"]').is_enabled()
         page.locator('button.level[data-level="2"]').click()
+        assert '20 tropas' in page.locator('#starTarget').inner_text()
         page.locator('[data-action="play"]').click()
         assert page.evaluate('__MBS_TEST__.getSnapshot().level') == 2
         assert not errors, errors
