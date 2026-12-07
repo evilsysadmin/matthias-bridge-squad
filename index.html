@@ -72,6 +72,33 @@
       .selected-brief{padding:9px;gap:8px}.selected-brief .target{font-size:10px}.mission-dossier{padding:10px 12px}
     }
     @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
+
+    /* Debrief: awards reflect actual mission outcomes, not decorative ranks. */
+    .modal[data-view="won"],.modal[data-view="lost"]{width:min(640px,100%);padding:clamp(18px,3vw,30px);border-radius:15px;background:linear-gradient(145deg,#192e33fa,#091b25fa 72%)}
+    .modal[data-view="lost"]{border-color:#ce83716b}
+    .modal[data-view="lost"]:before{background:linear-gradient(90deg,#f3a18a,#a45359,transparent)}
+    .modal[data-view="won"]:before,.modal[data-view="lost"]:before{border-radius:15px 15px 0 0}
+    .debrief-header{position:relative;display:flex;align-items:center;gap:14px;border-bottom:1px solid #b1c8b23b;padding-bottom:14px;margin-bottom:13px}
+    .debrief-emblem{display:grid;place-items:center;flex:none;width:66px;height:66px;background:#d4e5a317;color:#dcea9a;border:1px solid #d5e59a80;border-radius:12px;font-size:33px;font-weight:900}
+    .modal[data-view="lost"] .debrief-emblem{background:#e8a08e17;color:#e9a596;border-color:#e9a59666}
+    .debrief-header .eyebrow{font-size:10px;letter-spacing:.11em;margin:0 0 5px}
+    .debrief-header h2{margin:0 0 4px;font-size:clamp(24px,5vw,36px)}.debrief-header .mission-tag{color:#b4c9c6;font-size:10px}
+    .debrief-stars{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:12px 0}
+    .debrief-stars .stars{font-size:30px;letter-spacing:5px;margin:0;text-align:left;line-height:1}
+    .debrief-record{font-size:10px;font-weight:900;color:#d6e8ac;text-transform:uppercase;letter-spacing:.06em;text-align:right}
+    .debrief-awards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:12px 0}
+    .debrief-award{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;gap:5px;padding:10px 5px;background:#142b36;border:1px solid #809c9940;border-radius:8px;text-align:center;color:#abc1c0}
+    .debrief-award[data-earned="true"]{background:#30483a;border-color:#cfe78a70;color:#f0f7ce}
+    .debrief-award .award-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid #8da49e60;font-size:19px;color:#99b2b0}
+    .debrief-award[data-earned="true"] .award-icon{border-color:#f0db8f;color:#f5e8ae;background:#b394482b}
+    .debrief-award b{font-size:11px;line-height:1.2}.debrief-award small{font-size:10px;line-height:1.2;overflow-wrap:anywhere}
+    .debrief-report .rows{margin:12px 0;gap:7px}.debrief-report .metric{padding:9px 5px;border-radius:8px}.debrief-report .metric b{font-size:21px;overflow-wrap:anywhere}
+    .debrief-intel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0 12px;color:#b9d1ce;font-size:11px}
+    .debrief-intel span{display:flex;justify-content:space-between;gap:4px;padding:5px;border-bottom:1px solid #a7c7bb26}.debrief-intel b{color:#e4eed9;font-variant-numeric:tabular-nums}
+    .debrief-quote{border-left:3px solid #c8d895;padding:8px 12px;background:#102832;border-radius:0 8px 8px 0;margin:12px 0}
+    .debrief-quote p{margin:0;font-size:12px;line-height:1.45}.debrief-quote b{color:#dbeaa9}
+    .debrief-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}.debrief-actions .cta{grid-column:1/-1}.debrief-actions .secondary{margin:0;min-height:44px}
+    @media(max-width:600px){.debrief-header{gap:10px}.debrief-emblem{width:53px;height:53px;font-size:27px}.debrief-award{padding:7px 4px}.debrief-award b{font-size:10px}.debrief-award small{font-size:9px}.debrief-report .metric b{font-size:18px}.debrief-actions .cta{padding:12px 8px;min-height:44px}.debrief-intel{font-size:10px}}
   </style>
 </head>
 <body>
@@ -243,9 +270,37 @@
     paintMenuLandscapes();
   }
   function pauseMenu(){state='paused';showScreen(`<p class="eyebrow">ALTO EL FUEGO</p><h2>Operación en pausa</h2><p>Matthias te concede cinco segundos de descanso. No te acostumbres.</p>${btn('resume','REANUDAR OPERACIÓN →')}${btn('retry','Reiniciar nivel','secondary')}${btn('menu','Abandonar al cuartel','secondary')}${signoutLink()}`);}
-  function endMenu(won){state=won?'won':'lost';const n=game.n;let stars=0,points=game.score+game.troops*12+Math.round((game.attack-1)*300)+game.kills*30;
-    if(won){stars=1+Number(game.hero)+Number(game.troops>=survivorStarTarget(n));const better=Math.max(stars,progress.stars[n-1]);progress.stars[n-1]=better;progress.best[n-1]=Math.max(points,progress.best[n-1]);progress.wins++;progress.unlocked=Math.max(progress.unlocked,Math.min(12,n+1));save(PROGRESS_KEY,progress);}
-    showScreen(`<p class="eyebrow">${won?'MISIÓN CUMPLIDA · VICTORIA':'MISIÓN FALLIDA · REAGRUPAMIENTO'}</p><h2>${won?'El puente es nuestro.':'Hasta el último peón.'}</h2><div class="stars">${won?'★'.repeat(stars)+'☆'.repeat(3-stars):'☆☆☆'}</div><p>${won?(stars===3?'Matthias: Héroe rescatado, tropas en pie y puente tomado. Casi pareces competente.':game.hero?'Matthias: Has salvado al héroe. Ahora aprende a conservar a los demás.':'Matthias: El jefe cayó, pero abandonaste al prisionero. Qué gran generosidad.'): 'Matthias exige nuevos reclutas. El enemigo ha hecho salchichas con tu escuadrón.'}</p><div class="rows"><div class="metric"><b>${game.troops}</b><span>Supervivientes</span></div><div class="metric"><b>${game.attack.toFixed(2)}×</b><span>Ataque</span></div><div class="metric"><b>${won?points.toLocaleString('es-ES'):'—'}</b><span>Puntos</span></div></div><p class="tiny" style="text-align:center">${game.hero?'✓ Héroe liberado':'✗ Héroe no liberado'} · ${game.gates} puertas · ${game.kills} enemigos neutralizados${game.hero?' · '+game.heroBlocks+' disparos interceptados':''}</p>${won&&n<12?btn('next',`SIGUIENTE NIVEL ${String(n+1).padStart(2,'0')} →`):btn('retry',won?'REPETIR NIVEL →':'REINTENTAR →')}${won&&n<12?btn('retry','Rejugar este nivel','secondary'):''}${btn('levels','Elegir nivel','secondary')}`);
+  function missionDebrief(won){
+    const n=game.n,target=survivorStarTarget(n);
+    const awards=[
+      {icon:'⚑',name:'Puente tomado',earned:won,detail:won?'Jefe derrotado':'Objetivo no logrado'},
+      {icon:'✚',name:'Rescate',earned:won&&game.hero,detail:game.hero?'Héroe liberado':'Héroe no liberado'},
+      {icon:'◆',name:'Supervivencia',earned:won&&game.troops>=target,detail:game.troops+'/'+target+' tropas'}
+    ];
+    const stars=awards.filter(award=>award.earned).length;
+    const points=game.score+game.troops*12+Math.round((game.attack-1)*300)+game.kills*30;
+    return {n,target,awards,stars,points,record:won&&points>progress.best[n-1],
+      seconds:Math.max(0,Math.floor(game.elapsed))};
+  }
+  function endMenu(won){
+    state=won?'won':'lost';
+    const report=missionDebrief(won),{n,stars,points}=report;
+    if(won){
+      progress.stars[n-1]=Math.max(stars,progress.stars[n-1]);
+      progress.best[n-1]=Math.max(points,progress.best[n-1]);
+      progress.wins++;progress.unlocked=Math.max(progress.unlocked,Math.min(12,n+1));
+      save(PROGRESS_KEY,progress);
+    }
+    const awards=report.awards.map(award=>`<div class="debrief-award" data-earned="${award.earned}"><span class="award-icon" aria-hidden="true">${award.icon}</span><b>${award.name}</b><small>${award.earned?'✓ ':''}${award.detail}</small></div>`).join('');
+    const verdict=won?(stars===3?'Héroe rescatado, tropas en pie y puente tomado. Casi pareces competente.':game.hero?'Has salvado al héroe. Ahora aprende a conservar a los demás.':'El jefe cayó, pero abandonaste al prisionero. Qué gran generosidad.'):'El enemigo ha hecho salchichas con tu escuadrón. Exijo nuevos reclutas.';
+    const duration=Math.floor(report.seconds/60)+':'+String(report.seconds%60).padStart(2,'0');
+    showScreen(`<div class="debrief-report"><div class="debrief-header"><div class="debrief-emblem" aria-hidden="true">${won?'⚑':'×'}</div><div><p class="eyebrow">INFORME DE COMBATE · ${won?'VICTORIA':'DERROTA'}</p><h2>${won?'El puente es nuestro.':'Hasta el último peón.'}</h2><span class="mission-tag">OPERACIÓN ${missionNumber(n)} · ${stageNames[n-1]}</span></div></div>
+      <div class="debrief-stars"><div class="stars" aria-label="${stars} de 3 estrellas">${'★'.repeat(stars)+'☆'.repeat(3-stars)}</div><span class="debrief-record">${report.record?'NUEVO RÉCORD':won?'OPERACIÓN COMPLETADA':'REAGRUPAMIENTO'}</span></div>
+      <div class="debrief-awards">${awards}</div>
+      <div class="rows"><div class="metric"><b>${game.troops}</b><span>Supervivientes</span></div><div class="metric"><b>${game.attack.toFixed(2)}×</b><span>Ataque</span></div><div class="metric"><b>${won?points.toLocaleString('es-ES'):'—'}</b><span>Puntos</span></div></div>
+      <div class="debrief-intel"><span>Duración <b>${duration}</b></span><span>Máximo de tropas <b>${game.peak}</b></span><span>Puertas <b>${game.gates}/${game.groups.length}</b></span><span>Enemigos <b>${game.kills}</b></span>${game.hero?`<span>Salvas interceptadas <b>${game.heroBlocks}</b></span>`:''}</div>
+      <div class="debrief-quote"><p><b>Matthias:</b> ${verdict}</p></div>
+      <div class="debrief-actions">${won&&n<12?btn('next',`SIGUIENTE NIVEL ${missionNumber(n+1)} →`):btn('retry',won?'REPETIR NIVEL →':'REINTENTAR →')}${won&&n<12?btn('retry','Rejugar este nivel','secondary'):''}${btn('levels','Elegir nivel','secondary')}${btn('menu','Volver al cuartel','secondary')}</div></div>`);
   }
   ui.modal.addEventListener('click',e=>{const b=e.target.closest('button[data-action]');if(!b||b.disabled)return;const action=b.dataset.action; audio('tap');if(action==='menu')mainMenu();else if(action==='levels')levelsMenu();else if(action==='pick'){selectedStage=Number(b.dataset.level);levelsMenu();}else if(action==='play'||action==='retry'){start(selectedStage)}else if(action==='next'){selectedStage=Math.min(12,game.n+1);start(selectedStage)}else if(action==='resume'){state=game.bossPhase?'boss':'playing';hideScreen()}else if(action==='reset'){if(confirm('¿Borrar estrellas y niveles desbloqueados de este navegador?')){progress={unlocked:1,stars:Array(12).fill(0),best:Array(12).fill(0),wins:0};selectedStage=1;save(PROGRESS_KEY,progress);levelsMenu();}}});
   function start(n){selectedStage=n;game=makeGame(n);fx=[];floats=[];targetX=game.x;keys.clear();state='playing';hideScreen();ui.stage.textContent=String(n).padStart(2,'0');say(`<b>Matthias:</b> ${['¡En formación, zopencos!','Que nadie se quede atrás.','Mis peones valen más que vuestra dignidad.','El puente es mío. Solo falta tomarlo.'][n%4]}`,4);audio('start');canvas.focus({preventScroll:true});}
