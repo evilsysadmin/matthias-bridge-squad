@@ -359,17 +359,103 @@
     roundRect(-s*.46,-s*1.33+wobble,s*.92,s*.94,s*.13,'#6c4b45');roundRect(-s*.35,-s*1.58+wobble,s*.70,s*.42,s*.12,'#a96d5c');roundRect(-s*.38,-s*1.58+wobble,s*.76,s*.13,s*.06,'#d4a985');roundRect(-s*.23,-s*1.37+wobble,s*.46,s*.14,s*.05,'#ffbf81');roundRect(-s*.06,-s*1.03+wobble,s*.12,s*.35,s*.025,'#a2c7ba');roundRect(-s*.56,-s*1.14+wobble,s*.21,s*.55,s*.1,'#536369');roundRect(s*.34,-s*1.17+wobble,s*.45,s*.22,s*.04,'#39474d');roundRect(s*.60,-s*1.13+wobble,s*.34,s*.14,s*.03,'#c6a77d');textDraw('☠',0,-s*.82+wobble,Math.max(11,s*.33),'#fbe7be');
     if(game.bossPhase){textDraw(game.boss,0,-s*2.04,Math.max(9,s*.15),'#ffffff');healthBar(0,-s*1.87,s*2.1,Math.max(8,s*.13),game.bossHp/game.bossHP,'#ff8d80');const lined=bossAimFactor(game.x)>.65;textDraw(lined?'◉ EN MIRA':'↔ ALINEA LA ESCUADRA',0,-s*2.35,Math.max(9,s*.14),lined?'#d7ff9d':'#ffdf9c')}else{textDraw('JEFE FINAL',0,-s*1.85,Math.max(9,s*.14),'#ffd5a9')}
     ctx.restore();}
-  function drawSoldier(x,z,i,commander=false){const q=projected(x,z),s=(commander?52:25)*q.p*(Math.min(W/900,1.2)*.25+.75);if(q.y>H+60||q.y<0)return;const walk=Math.sin(t*11+i*1.9)*(commander?2.1:1.5)*q.p;ctx.save();ctx.translate(q.x,q.y+walk);ctx.fillStyle='#0005';ctx.beginPath();ctx.ellipse(0,3*q.p,s*.6,s*.25,0,0,7);ctx.fill();if(commander){roundRect(-s*.31,-s*.75,s*.62,s*.55,s*.15,'#c5dd91');roundRect(-s*.27,-s*1.24,s*.54,s*.65,s*.26,'#e2dfac');roundRect(-s*.37,-s*1.12,s*.74,s*.22,s*.05,'#31564c');roundRect(-s*.3,-s*1.37,s*.6,s*.27,s*.07,'#486653');roundRect(-s*.12,-s*.98,s*.06,s*.09,s*.025,'#344843');roundRect(s*.08,-s*.98,s*.06,s*.09,s*.025,'#344843');line(-s*.15,-s*.84,s*.15,-s*.84,'#625c48',Math.max(1,s*.06));roundRect(-s*.30,-s*.58,s*.60,s*.10,s*.02,'#efcb77');textDraw('★',0,-s*1.25,Math.max(6,s*.23),'#fef1a8');}else{roundRect(-s*.33,-s*.74,s*.66,s*.57,s*.11,'#5dbda6');roundRect(-s*.29,-s*1.22,s*.58,s*.60,s*.2,'#bcf5c0');roundRect(-s*.39,-s*1.2,s*.78,s*.17,s*.045,'#3a8f80');roundRect(-s*.11,-s*.98,s*.09,s*.07,1,'#245653');roundRect(s*.13,-s*.98,s*.09,s*.07,1,'#245653');roundRect(s*.18,-s*.61,s*.45,s*.11,2,'#40555c');}
-    ctx.restore();}
+  // Three visual silhouettes share the same projection and gameplay positions.
+  // Cache a small set of painted walk-cycle sprites rather than rebuilding
+  // armor gradients for up to 54 visible pawns on every mobile frame.
+  const pawnSprites=new Map(),pawnPalettes={
+    troop:{armor:'#417e76',light:'#82c8ad',dark:'#203f47',trim:'#91d6bc',face:'#d6e5bc',helmet:'#365e60'},
+    commander:{armor:'#66775a',light:'#d7d99b',dark:'#273b37',trim:'#efc977',face:'#eee1ad',helmet:'#414d43'},
+    escort:{armor:'#9b7440',light:'#f2c775',dark:'#493b30',trim:'#fff0a7',face:'#f9e3b2',helmet:'#73583b'}
+  };
+  function pawnSprite(role,frame){
+    const key=role+':'+frame;
+    if(pawnSprites.has(key))return pawnSprites.get(key);
+    const art=document.createElement('canvas');art.width=128;art.height=176;
+    const c=art.getContext('2d'),p=pawnPalettes[role],officer=role==='commander',escort=role==='escort';
+    c.translate(64,156);c.scale(76,76);
+    const box=(x,y,w,h,r,fill)=>{
+      c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=fill;c.fill();
+    };
+    const shape=(points,fill)=>{
+      c.beginPath();c.moveTo(...points[0]);for(const pt of points.slice(1))c.lineTo(...pt);
+      c.closePath();c.fillStyle=fill;c.fill();
+    };
+    const ellipse=(x,y,rx,ry,fill)=>{
+      c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fillStyle=fill;c.fill();
+    };
+    const metal=(top,bottom,y0,y1)=>{
+      const g=c.createLinearGradient(0,y0,0,y1);g.addColorStop(0,top);g.addColorStop(1,bottom);return g;
+    };
+    const stride=[-.06,0,.06,0][frame];
+    // Boots and jointed legs are deliberately tiny; the pawn's flared collar
+    // and rounded head retain its chess-piece silhouette at phone scale.
+    for(const side of [-1,1]){
+      const foot=-.01+stride*side;
+      box(side*.18-.11,-.39+stride*side,.22,.35,.065,p.dark);
+      box(side*.18-.14,foot-.12,.28,.14,.045,'#192e33');
+      box(side*.18-.11,foot-.105,.22,.045,.02,p.armor);
+    }
+    shape([[-.43,-.83],[-.28,-.99],[.28,-.99],[.43,-.83],[.31,-.27],[-.31,-.27]],p.dark);
+    shape([[-.32,-.86],[.32,-.86],[.25,-.36],[-.25,-.36]],metal(p.light,p.armor,-.86,-.36));
+    box(-.27,-.67,.54,.22,.045,p.armor);
+    box(-.24,-.64,.48,.035,.01,p.light);
+    box(-.29,-.39,.58,.085,.025,p.dark);
+    box(-.09,-.41,.18,.11,.025,p.trim);
+    for(const side of [-1,1]){
+      ellipse(side*.36,-.79,.15,.13,p.dark);
+      box(side*.36-.105,-.86,.21,.16,.055,p.light);
+      box(side*.37-.07,-.72,.14,.28,.05,p.armor);
+    }
+    // Rounded pawn head and a helmet with a contrasting brim and visor.
+    ellipse(0,-1.14,.29,.30,p.dark);
+    ellipse(0,-1.13,.245,.255,metal(p.face,p.light,-1.38,-.88));
+    shape([[-.32,-1.17],[-.28,-1.36],[-.13,-1.45],[.13,-1.45],[.28,-1.36],[.32,-1.17]],metal(p.helmet,p.dark,-1.45,-1.17));
+    box(-.35,-1.20,.70,.09,.04,p.dark);
+    box(-.22,-1.18,.44,.03,.01,p.trim);
+    box(-.15,-1.09,.08,.065,.018,p.dark);box(.07,-1.09,.08,.065,.018,p.dark);
+    box(-.10,-.97,.20,.035,.012,p.dark);
+    // Compact stylised equipment; never a separate gameplay weapon.
+    box(.19,-.68,.46,.115,.025,'#1c3238');
+    box(.37,-.70,.22,.045,.012,'#8baaa3');
+    box(.28,-.60,.075,.15,.015,p.dark);
+    if(officer){
+      // Gold Prussian insignia and a distinct peaked cap.
+      shape([[-.29,-1.42],[-.21,-1.57],[.21,-1.57],[.29,-1.42]],p.helmet);
+      box(-.23,-1.47,.46,.045,.01,p.trim);
+      shape([[0,-1.55],[.045,-1.49],[0,-1.44],[-.045,-1.49]],'#fff0ae');
+      for(const side of [-1,1])box(side*.36-.10,-.88,.20,.055,.01,p.trim);
+      box(-.19,-.73,.15,.06,.012,'#fff0ae');
+    }else if(escort){
+      // Gold armour remains visible after the one-use shield is consumed.
+      shape([[0,-.80],[.14,-.74],[.11,-.57],[0,-.49],[-.11,-.57],[-.14,-.74]],p.trim);
+      box(-.035,-.72,.07,.17,.012,p.dark);
+    }
+    pawnSprites.set(key,art);return art;
+  }
+  function drawSoldier(x,z,i,commander=false,escort=false){
+    const q=projected(x,z),s=(commander?52:escort?31:25)*q.p*(Math.min(W/900,1.2)*.25+.75);
+    if(q.y>H+60||q.y<0)return;
+    const marching=state==='playing',phase=marching?Math.floor(t*9+Math.max(0,i)*1.3)%4:1;
+    const bob=marching?Math.sin(t*11+i*1.9)*(commander?1.6:1.1)*q.p:0;
+    ctx.save();ctx.translate(q.x,q.y);
+    ctx.fillStyle='#061d2659';ctx.beginPath();ctx.ellipse(0,3*q.p,s*.60,s*.23,0,0,Math.PI*2);ctx.fill();
+    if(commander){
+      ctx.strokeStyle='#e7e8a9b5';ctx.lineWidth=Math.max(1,1.5*q.p);
+      ctx.beginPath();ctx.ellipse(0,2*q.p,s*.63,s*.24,0,0,Math.PI*2);ctx.stroke();
+    }
+    const sprite=pawnSprite(commander?'commander':escort?'escort':'troop',phase);
+    ctx.drawImage(sprite,-64/76*s,-156/76*s+bob,128/76*s,176/76*s);
+    ctx.restore();
+  }
   function drawSquad(){if(!game)return;const count=Math.min(54,game.troops),cols=7;if(game.bossPhase===2){const aim=projected(game.bossAim,game.world+4),aw=Math.max(8,Math.min(W*.115,H*.145)*1.25);ctx.save();ctx.globalAlpha=.65+.2*Math.sin(t*20);poly([[aim.x-aw,aim.y+12],[aim.x+aw,aim.y+12],[aim.x+aw*.65,aim.y-120],[aim.x-aw*.65,aim.y-120]],'#ff53515a','#ff8988');textDraw('⚠ ARTILLERÍA',aim.x,aim.y-126,Math.max(9,Math.min(W/65,15)),'#ffdad3');ctx.restore();}else if(game.bossPhase===3&&game.bossBlast>0){const aim=projected(game.bossAim,game.world+4);ctx.beginPath();ctx.arc(aim.x,aim.y,70*(game.bossBlast/.5),0,Math.PI*2);ctx.fillStyle='#ffba6270';ctx.fill();}
     // Draw rear ranks first, leader last: keeps the hero readable.
     for(let i=count-1;i>=0;i--){const row=Math.floor(i/cols),col=i%cols,entries=Math.min(cols,count-row*cols),offset=col-(entries-1)/2,x=clamp(game.x+offset*.43,-3.5,3.5),z=game.world+3.8-row*.59;drawSoldier(x,z,i)}
     if(game.hero){
       // Visible escort keeps the rescue reward legible even after its shield expires.
       const escortX=clamp(game.x-.86,-3.12,3.12),escortZ=game.world+5.0;
-      drawSoldier(escortX,escortZ,99);
+      drawSoldier(escortX,escortZ,99,false,true);
       const escort=projected(escortX,escortZ);
-      textDraw(game.heroGuard?'🛡':'★',escort.x,escort.y-45*escort.p,
+      textDraw(game.heroGuard?'🛡':'★',escort.x,escort.y-54*escort.p,
         Math.max(11,22*escort.p),game.heroGuard?'#e6ffab':'#ffda91');
     }
     drawSoldier(game.x,game.world+5.5,-1,true);
