@@ -21,6 +21,25 @@ TEST_HTML = HTML.replace(
       }
       return colors.size;
     };
+    window.__testGateVisual__ = (op,troops,other,forecast) => gateVisual(op,troops,other,forecast);
+    window.__testGateArt__ = () => {
+      start(1);
+      const gate=game.groups[0];
+      // Fixed projection and frame: compare the benefit and penalty artwork.
+      game.world=gate.z-10;
+      const render=()=>{
+        ctx.fillStyle='#10232a';ctx.fillRect(0,0,W,H);
+        drawGate(gate);
+        return canvas.toDataURL();
+      };
+      const benefit=render();
+      gate.left={op:'−',n:5};
+      const penalty=render();
+      gate.used=true;
+      const spent=render();
+      mainMenu();
+      return new Set([benefit,penalty,spent]).size;
+    };
     window.__testStart__ = n => start(n);
     window.__testStep__ = (seconds, x, tacticalBoss=false) => {
       if(x !== undefined){targetX=x;game.x=x;}
@@ -150,6 +169,13 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        # Gate advice must follow actual arithmetic, including capped ties.
+        assert page.evaluate('__testGateVisual__({op:"+",n:11},7,{op:"×",n:2},true)') == {
+            'result':18, 'good':True, 'recommended':True, 'equal':False}
+        assert page.evaluate('__testGateVisual__({op:"×",n:3},110,{op:"+",n:30},true)')['equal']
+        assert not page.evaluate('__testGateVisual__({op:"+",n:11},7,{op:"×",n:2},false)')['recommended']
+        assert not page.evaluate('__testGateVisual__({op:"−",n:5},7,{op:"×",n:2},true)')['good']
+        assert page.evaluate('__testGateArt__()') == 3
         art = page.evaluate('__testPawnArt__()')
         assert art['unique'] == 3 and art['minOpaque'] > 1000 and art['minColors'] > 12, art
         assert art['cacheReuse'] and art['motion'] and art['cacheSize'] == 12, art

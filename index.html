@@ -78,6 +78,7 @@
   const stageThemes=[['#2a6a78','#e3ad78','#446c68'],['#306577','#d3b08a','#4b7670'],['#48678d','#e4a6a4','#556d89'],['#785d6d','#f4c47e','#6f6574'],['#39627a','#e7c18a','#456b7b'],['#315772','#d18e83','#4a5d80'],['#654e70','#efa38d','#5d5b7d'],['#446578','#f3cc9e','#3b6c6f'],['#575b70','#f5bd83','#657a74'],['#6b526c','#e7a6a5','#53677f'],['#33566a','#d9b58d','#496a81'],['#443f64','#f2ac7f','#665476']];
   let W=1200,H=760,DPR=1,game=null,state='menu',selectedStage=1,t=0,last=0,keys=new Set(),isPointer=false,targetX=0,fx=[],floats=[],screenShake=0,audioCtx=null,toastUntil=0,toastMessage='';
   const MAX_TROOPS=120;
+  const visualReducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // One calculation for actual gate crossings and the on-screen forecast.
   // Boss armor is vulnerable in the central firing lane. Outside it the
   // squad's auto-fire has no line of sight: positioning now matters as much
@@ -322,21 +323,64 @@
       }
     }
   }
-  function drawGate(g){const dz=g.z-game.world;if(dz<-.6||dz>125)return;
-    const next=game.groups.find(other=>!other.used);
-    const forecast=g===next&&dz<34&&dz>0;
-    const better=forecast?Math.max(gateOutcome(game.troops,g.left),gateOutcome(game.troops,g.right)):0;
-    for(const side of [-1,1]){const op=side<0?g.left:g.right,x=side*1.72,c=projected(x,g.z),width=Math.min(W*.2,H*.26)*c.p*2.05,height=160*c.p*(H/760)**.28,good=op.op==='+'||op.op==='×',color=good?'#84f7be':'#ff8589',strong=good?'#e6ffd9':'#ffe5e0';if(c.p<.1)continue;
-      const x0=c.x-width/2,y0=c.y-height,post=Math.max(2,8*c.p);ctx.globalAlpha=g.used?.15:.9;roundRect(x0,y0,width,height,6*c.p,good?'#4ac89936':'#ea68643d');line(x0,y0,x0+width,y0,color,post);line(x0,y0,x0,c.y,color,post);line(x0+width,y0,x0+width,c.y,color,post);ctx.fillStyle=good?'#dcffae66':'#ffd8be70';ctx.fillRect(x0+post,y0+5*c.p,Math.max(0,width-post*2),3*c.p);textDraw(op.op+(op.n||''),c.x,y0+height*(forecast?.34:.46),Math.max(9,45*c.p),strong,'center',1000);
+  // Gate advice always uses the same outcome calculation as the crossing.
+  // The hologram is decorative; it cannot change the gate or its hitbox.
+  function gateVisual(op,troops,other,forecast){
+    const result=gateOutcome(troops,op),alternative=gateOutcome(troops,other);
+    return {result,good:op.op==='+'||op.op==='×',
+      recommended:forecast&&result>alternative,equal:forecast&&result===alternative};
+  }
+  function drawGate(g){
+    const dz=g.z-game.world;if(dz<-.6||dz>125)return;
+    const forecast=!g.used&&g===game.groups.find(other=>!other.used)&&dz<34&&dz>0;
+    for(const side of [-1,1]){
+      const op=side<0?g.left:g.right,other=side<0?g.right:g.left;
+      const c=projected(side*1.72,g.z);
+      const width=Math.min(W*.185,H*.24)*c.p*2.05;
+      const height=Math.min(W*.29,H*.25)*c.p;
+      if(c.p<.1)continue;
+      const {result,good,recommended}=gateVisual(op,game.troops,other,forecast);
+      const color=good?'#7bf8ce':'#ff848c',strong=good?'#e4fff0':'#ffe6e3';
+      const x0=c.x-width/2,y0=c.y-height,post=Math.max(2,7*c.p);
+      ctx.save();ctx.globalAlpha=g.used?.13:1;
+      // Surface light reaches the bridge without obscuring the center lane.
+      const a=projected(side*1.72-1.30,g.z+2.2),b=projected(side*1.72+1.30,g.z+2.2),
+        d=projected(side*1.72-1.30,g.z-1),e=projected(side*1.72+1.30,g.z-1);
+      poly([[a.x,a.y],[b.x,b.y],[e.x,e.y],[d.x,d.y]],good?'#4ef5b830':'#fa5d6830');
+      roundRect(x0-post,y0-post,width+post*2,height+post*2,post*1.3,'#142d37');
+      const glass=ctx.createLinearGradient(0,y0,0,c.y);
+      glass.addColorStop(0,good?'#13574ff2':'#612d39f2');
+      glass.addColorStop(.55,good?'#19574dd9':'#632a38d9');
+      glass.addColorStop(1,good?'#1e716a88':'#8c354588');
+      roundRect(x0,y0,width,height,post*.6,glass);
+      // Fixed scanlines and a slow sweep, disabled with reduced motion.
+      ctx.save();ctx.beginPath();ctx.rect(x0+post,y0+post,Math.max(0,width-2*post),Math.max(0,height-2*post));ctx.clip();
+      for(let j=1;j<7;j++){
+        const yy=y0+j*height/7;line(x0,yy,x0+width,yy,good?'#acffdb19':'#ffd2d219',.8);
+      }
+      const sweep=y0+height*(visualReducedMotion?.5:(t*.42+g.id*.19)%1);
+      line(x0,sweep,x0+width,sweep,good?'#a1ffe247':'#ffc5c547',Math.max(1,c.p*2));
+      ctx.restore();
+      line(x0,y0,x0+width,y0,color,post);
+      line(x0,y0,x0,c.y,color,post*.6);line(x0+width,y0,x0+width,c.y,color,post*.6);
+      line(x0,c.y,x0+width,c.y,color,post*.6);
+      for(const edge of [x0,x0+width]){
+        roundRect(edge-post*.9,y0-post*.6,post*1.8,post*1.8,post*.35,strong);
+        roundRect(edge-post*.9,c.y-post*.8,post*1.8,post*1.8,post*.35,'#253f47');
+      }
+      const font=Math.max(9,Math.min(width*.38,height*(forecast?.36:.52)));
+      textDraw(op.op+(op.n||''),c.x,y0+height*(forecast?.32:.50),font,strong,'center',1000);
       if(forecast){
-        const result=gateOutcome(game.troops,op),best=result===better;
-        textDraw(`≈ ${result} tropas`,c.x,y0+height*.71,Math.max(9,22*c.p),best?'#f0ffb3':'#e0eddd','center',900);
-        if(best&&result!==gateOutcome(game.troops,side<0?g.right:g.left)){
-          line(x0+width*.12,y0+height*.86,x0+width*.88,y0+height*.86,'#dcf97b',Math.max(1,4*c.p));
+        textDraw('→ '+result,c.x,y0+height*.66,Math.max(9,Math.min(width*.27,height*.25)),recommended?'#f0ffb3':strong,'center',900);
+        if(recommended){
+          const badgeW=width*.76,badgeH=Math.max(5,height*.14),badgeY=y0+height*.84;
+          roundRect(c.x-badgeW/2,badgeY-badgeH/2,badgeW,badgeH,badgeH*.3,'#ddf787');
+          if(badgeH>=9)textDraw('MEJOR',c.x,badgeY,Math.max(7,badgeH*.69),'#213c2f','center',950);
         }
       }
-      ctx.globalAlpha=1;
-    }}
+      ctx.restore();
+    }
+  }
   function drawHazard(o){const q=projected(o.x,o.z),s=40*q.p;if(q.dz< -1||q.dz>130)return;ctx.save();ctx.translate(q.x,q.y);ctx.globalAlpha=o.used?.25:1;ctx.fillStyle='#34272266';ctx.beginPath();ctx.ellipse(0,5*q.p,s*.65,s*.25,0,0,7);ctx.fill();if(o.variant==='spikes'){for(let i=-1;i<=1;i++){poly([[i*s*.34-s*.2,0],[i*s*.34,-s*.95],[i*s*.34+s*.22,0]],'#d8dad2','#4d6670');}}else{roundRect(-s*.43,-s*1.04,s*.86,s*.97,5*q.p,'#a7493c');roundRect(-s*.46,-s*.97,s*.92,8*q.p,2,'#e89d6e');roundRect(-s*.46,-s*.37,s*.92,8*q.p,2,'#e89d6e');textDraw('!',0,-s*.62,Math.max(7,s*.48),'#fff0ad')}ctx.restore();}
   function drawCrate(o){const q=projected(o.x,o.z),s=52*q.p;if(q.dz< -1||q.dz>130)return;ctx.save();ctx.globalAlpha=o.used?.22:1;ctx.translate(q.x,q.y);ctx.rotate(Math.sin(t*2.5+o.z)*.04);roundRect(-s*.5,-s*.88,s,s*.88,5*q.p,'#f3bf66');roundRect(-s*.5,-s*.88,s,s*.18,3*q.p,'#ffe0a0');roundRect(-s*.4,-s*.66,s*.8,s*.44,3*q.p,'#94613d');textDraw('ATK',0,-s*.44,Math.max(7,s*.34),'#ffeda0');line(-s*.5,-s*.08,s*.5,-s*.08,'#d4864a',4*q.p);ctx.restore();}
   function drawCage(o){const q=projected(o.x,o.z),s=65*q.p;if(q.dz< -1||q.dz>130)return;ctx.save();ctx.translate(q.x,q.y);ctx.globalAlpha=o.used?.17:1;const bob=Math.sin(t*2)*2*q.p;roundRect(-s*.56,-s*1.35+bob,s*1.12,s*1.38,4*q.p,'#394850');roundRect(-s*.46,-s*1.19+bob,s*.92,s*1.07,3*q.p,'#b6eacb24');textDraw('♟',0,-s*.64+bob,Math.max(12,s*.62),'#effba1');for(let i=-2;i<=2;i++)line(i*s*.20,-s*1.32+bob,i*s*.20,-s*.02+bob,'#9ec1bd',Math.max(1,s*.055));line(-s*.56,-s*1.33+bob,s*.56,-s*1.33+bob,'#d8d6af',Math.max(2,s*.09));if(o.hp>0)healthBar(0,-s*1.6,s,8*q.p,o.hp/o.maxHp,'#d4f795');ctx.restore();}
