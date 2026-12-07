@@ -28,8 +28,50 @@
     .stagename{font-weight:850;color:#eaffcc;font-size:14px}.tiny{font-size:11px!important;line-height:1.5!important}.footer{font-size:10px;color:#87b9b2;text-align:center;margin-top:16px;letter-spacing:.12em;font-weight:800}.danger{color:#ffaba6!important}.key{display:inline-block;border:1px solid #d4f9e179;padding:1px 5px;border-radius:4px;font-weight:900;color:#e2f9df}
     @media(max-width:750px){.hud{padding:12px}.brand{gap:7px}.mark{width:34px;height:34px;font-size:20px;border-radius:9px}.brand strong{font-size:11px}.brand small{font-size:7px}.top{gap:5px}.scoreboard{gap:4px}.stat{min-width:52px;padding:7px 6px}.stat .value{font-size:17px}.stat .label{font-size:8px;letter-spacing:0}.iconbtn{width:34px;height:34px;font-size:15px}.actions{gap:4px}.lowerrow{align-items:center}.toast{max-width:80%;font-size:10px;padding:8px 10px}.toast .mhead{font-size:19px}.hint{font-size:9px}.progress{width:85vw}.levels{grid-template-columns:repeat(3,1fr)}.modal{padding:26px}.modal h1{font-size:47px}}
     @media(max-width:410px){.brand small{display:none}.brand strong{font-size:9px}.mark{width:30px;height:30px;font-size:18px}.stat{min-width:45px}.stat .value{font-size:14px}.stat .label{font-size:7px}.hint{display:none}.toast{max-width:100%}}
-    @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
 
+    /* Headquarters: mission-first hierarchy, compact command board and sector route. */
+    .modal[data-view="menu"],.modal[data-view="select"]{width:min(850px,100%);padding:clamp(18px,3vw,32px);border-radius:16px;background:linear-gradient(145deg,#172e34fa,#0a1c26fa 72%);border-color:#9bb3a34d}
+    .modal[data-view="menu"]:before,.modal[data-view="select"]:before{border-radius:16px 16px 0 0;background:linear-gradient(90deg,#d9e899,#83c6b7,transparent)}
+    .hq-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;border-bottom:1px solid #9dbbac30;padding-bottom:10px}
+    .hq-top .eyebrow{margin:0;letter-spacing:.13em}.hq-id{font-size:10px;color:#a9c5c6;font-weight:800;letter-spacing:.08em;text-align:right}
+    .hq-grid{display:grid;grid-template-columns:1fr 1.05fr;gap:22px;align-items:center}
+    .hq-title h1{font-size:clamp(35px,5.4vw,62px);letter-spacing:-.055em;line-height:.96;margin-bottom:12px}.hq-title p{font-size:13px;margin:0}
+    .hq-mission{min-width:0;overflow:hidden;border:1px solid #a2c8b648;border-radius:12px;background:#102832}
+    .mission-landscape{width:100%;height:auto;aspect-ratio:3/1;display:block;background:#233b43}
+    .mission-dossier{padding:12px 14px}.mission-tag{font-size:10px;color:#d4eaa7;font-weight:900;letter-spacing:.12em;text-transform:uppercase}
+    .mission-dossier h3{margin:5px 0 7px;font-size:clamp(17px,2.4vw,24px);line-height:1.15;overflow-wrap:anywhere}
+    .mission-dossier p{font-size:12px;line-height:1.4;margin:0}.mission-dossier .objective{margin-top:7px;color:#e3ddba}
+    .hq-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:16px 0}
+    .hq-stat{border-top:1px solid #8aafa54d;padding:8px 4px 0;min-width:0}
+    .hq-stat b{display:block;color:#e4f3af;font-size:22px;font-variant-numeric:tabular-nums;line-height:1.2}
+    .hq-stat span{font-size:9px;color:#abc6c6;font-weight:850;letter-spacing:.08em;text-transform:uppercase}
+    .hq-actions{display:grid;grid-template-columns:1.35fr 1fr;gap:9px;margin-top:12px}.hq-actions .secondary{margin:0;display:grid;place-items:center}
+    .hq-controls{margin-top:12px;color:#a9c5c6;font-size:12px}.hq-controls summary{cursor:pointer;color:#d0dfd6;font-weight:800;padding:8px 0}
+    .hq-controls p{margin:5px 0 0;font-size:12px}.hq-footer{font-size:10px;color:#9eb8b7;text-align:center;margin-top:13px;letter-spacing:.12em}
+    .sector-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+    .sector-card{min-width:0;border:1px solid #95afa43b;border-radius:10px;background:#142b36;overflow:hidden}
+    .sector-card[data-sector="canyon"]{border-color:#c5a17e65}.sector-card[data-sector="industry"]{border-color:#aa9ab865}.sector-card[data-sector="night"]{border-color:#8399c365}
+    .sector-card .mission-landscape{aspect-ratio:5/1}
+    .sector-caption{display:flex;justify-content:space-between;gap:6px;padding:8px 9px 3px;color:#d6e5dc;font-size:10px;font-weight:900;letter-spacing:.05em}
+    .sector-caption span:last-child{color:#a7c2bd;white-space:nowrap;font-variant-numeric:tabular-nums}
+    .sector-nodes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:6px 8px 9px}
+    .sector-nodes .level{min-height:64px;min-width:0;padding:5px 2px;border-radius:7px;background:#25414c}
+    .sector-nodes .level strong{font-size:19px}.sector-nodes .level span{font-size:10px;letter-spacing:0;white-space:normal;text-align:center;overflow-wrap:anywhere}
+    .sector-nodes .level small{font-size:8px;letter-spacing:0;overflow-wrap:anywhere}.sector-nodes .level.current{outline:2px solid #d5f680;outline-offset:-2px;background:#3e5946}
+    .sector-nodes .level:disabled{opacity:.55;background:#152733}.sector-nodes .level:focus-visible,.hq-actions button:focus-visible,.hq-controls summary:focus-visible{outline:2px solid #d5f680;outline-offset:2px}
+    .selected-brief{display:flex;gap:12px;align-items:center;justify-content:space-between;border:1px solid #afc8a644;background:#203d40;border-radius:9px;padding:11px 13px}
+    .selected-brief p{margin:4px 0 0}.selected-brief .stagename{overflow-wrap:anywhere}.selected-brief .mission-tag{display:block;margin-bottom:5px}
+    .selected-brief .target{font-size:11px;color:#e6d5aa;text-align:right;max-width:42%;overflow-wrap:anywhere}
+    @media(max-width:600px){
+      .screen{padding:10px}.modal[data-view="menu"],.modal[data-view="select"]{max-height:calc(100dvh - 20px)}
+      .hq-grid{grid-template-columns:1fr;gap:12px}.hq-title h1{font-size:36px;margin-bottom:7px}.hq-title p{font-size:12px}
+      .hq-top{margin-bottom:12px}.hq-top .eyebrow{font-size:9px}.hq-id{font-size:9px}.hq-stats{margin:12px 0}
+      .hq-actions{grid-template-columns:1fr}.hq-actions .cta,.hq-actions .secondary{min-height:44px;padding:11px 8px}
+      .sector-grid{gap:7px}.sector-card .mission-landscape{aspect-ratio:4/1}.sector-caption{padding:6px 5px 2px;font-size:9px;letter-spacing:0}
+      .sector-nodes{padding:5px;gap:3px}.sector-nodes .level{min-height:53px}.sector-nodes .level strong{font-size:16px}.sector-nodes .level span{font-size:9px}
+      .selected-brief{padding:9px;gap:8px}.selected-brief .target{font-size:10px}.mission-dossier{padding:10px 12px}
+    }
+    @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
     /* Battle command strip: preserve the entire middle of the canvas for combat. */
     .hud{padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
     .hud .top{display:grid;grid-template-columns:1fr minmax(0,auto) 1fr;align-items:center;gap:12px}
@@ -179,14 +221,58 @@
   function survivorStarTarget(n){return Math.min(40,16+n*2);}
   function resize(){W=innerWidth;H=innerHeight;DPR=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);}
   addEventListener('resize',resize);resize();
-  function showScreen(content){ui.screen.hidden=false;ui.modal.innerHTML=content;ui.hud.hidden=state==='menu'||state==='select';}
+  function showScreen(content){ui.screen.hidden=false;ui.modal.dataset.view=state;ui.modal.innerHTML=content;ui.hud.hidden=state==='menu'||state==='select';}
   function hideScreen(){ui.screen.hidden=true;ui.hud.hidden=false;}
   const btn=(action,label,klass='cta')=>`<button class="${klass}" data-action="${action}">${label}</button>`;
   // The product does not handle production Identity credentials. Switching
   // accounts must happen on the IdP's same-origin, user-confirmed logout page.
   function signoutLink(){return productionHost?'<a class="secondary" href="'+identityIssuer+'/logout?app=bridgesquad">Cerrar sesión / cambiar de cuenta</a>':'';}
-  function mainMenu(){state='menu';game=makeGame(selectedStage);ui.hud.hidden=true;showScreen(`<p class="eyebrow">SHADOWOPS PRESENTA · ARCADE TÁCTICO</p><h1>MATTHIAS<br><em>BRIDGE</em><br>SQUAD</h1><p>Un ejército de peones. Puertas que multiplican tropas. Refuerzos prisioneros que interceptan una salva. Cajas de armamento. Y un jefe de muy mala leche al final del puente.</p><div class="featurechips"><span class="chip">⚔ 12 NIVELES</span><span class="chip">♟ MATTHIAS AL MANDO</span><span class="chip">✦ 3 ESTRELLAS POR NIVEL</span><span class="chip">▣ PROGRESO GUARDADO</span></div>${btn('play',`DESPLEGAR ESCUADRÓN · NIVEL ${String(selectedStage).padStart(2,'0')}  →`)}${btn('levels','Elegir nivel','secondary')}${signoutLink()}<p class="tiny" style="margin:17px 0 0">Mueve el ratón, arrastra o usa <span class="key">A</span> / <span class="key">D</span>. La tropa dispara sola. Esquiva las marcas rojas de los tiradores; al jefe se le dispara desde el centro.</p><div class="footer">HECHO CON CARIÑO Y DISCIPLINA PRUSIANA</div>`);}
-  function levelsMenu(){state='select';game=makeGame(selectedStage);ui.hud.hidden=true;const cards=Array.from({length:12},(_,i)=>{const n=i+1,locked=n>progress.unlocked,stars=progress.stars[i],best=progress.best[i];const record=!locked&&best>0?`<small>MEJOR ${best.toLocaleString('es-ES')}</small>`:'';return `<button class="level ${n===selectedStage?'current':''}" data-action="pick" data-level="${n}" ${locked?'disabled':''}><strong>${locked?'🔒':String(n).padStart(2,'0')}</strong><span>${locked?'BLOQUEADO':stars?'★'.repeat(stars)+'☆'.repeat(3-stars):'SIN COMPLETAR'}</span>${record}</button>`}).join('');showScreen(`<p class="eyebrow">CAMPAÑA · MISIÓN EN CURSO</p><h2>Selecciona operación</h2><p>Supera cada jefe para desbloquear la siguiente misión. Las estrellas premian rescatar al héroe y conservar tropas.</p><div class="levels">${cards}</div><div class="stagename" id="selectedName">${selectedStage}. ${stageNames[selectedStage-1]}</div><p class="tiny" id="starTarget">3★: rescata al héroe y llega con ${survivorStarTarget(selectedStage)} tropas.</p><div class="rule"></div>${btn('play','INICIAR OPERACIÓN →')}${btn('menu','← Volver al cuartel','secondary')}<div style="text-align:center;margin-top:20px"><button class="mutedlink" data-action="reset">Borrar progreso local</button></div>`);}
+  const sectorNames=['Estuario','Cañón de cobre','Distrito industrial','Fortaleza nocturna'];
+  function missionNumber(n){return String(n).padStart(2,'0');}
+  function campaignSummary(){
+    return {cleared:progress.stars.filter(s=>s>0).length,
+      stars:progress.stars.reduce((sum,s)=>sum+s,0),wins:progress.wins};
+  }
+  function landscape(n){
+    return '<canvas class="mission-landscape" data-scenery="'+n+'" width="480" height="160" aria-hidden="true"></canvas>';
+  }
+  function paintMenuLandscapes(){
+    for(const canvas of ui.modal.querySelectorAll('canvas[data-scenery]')){
+      paintScenery(canvas.getContext('2d'),Number(canvas.dataset.scenery),canvas.width,canvas.height);
+    }
+  }
+  function mainMenu(){
+    state='menu';game=makeGame(selectedStage);ui.hud.hidden=true;
+    const n=selectedStage,sector=sectorNames[Math.floor((n-1)/3)],summary=campaignSummary();
+    showScreen(`<div class="hq-top"><p class="eyebrow">SHADOWOPS · CUARTEL DE OPERACIONES</p><span class="hq-id">MBS / CAMPAÑA 01</span></div>
+      <div class="hq-grid"><div class="hq-title"><h1>MATTHIAS<br><em>BRIDGE</em> SQUAD</h1><p>Un ejército de peones. Una misión. Y un comandante que no admite excusas.</p></div>
+      <article class="hq-mission">${landscape(n)}<div class="mission-dossier"><span class="mission-tag">Operación ${missionNumber(n)} · ${sector}</span>
+      <h3>${stageNames[n-1]}</h3><p>Objetivo: derribar a ${bossNames[n-1]}.</p>
+      <p class="objective">Rescata al héroe y conserva ${survivorStarTarget(n)} tropas para las 3★.</p></div></article></div>
+      <div class="hq-stats" aria-label="Progreso de campaña"><div class="hq-stat"><b>${summary.cleared}/12</b><span>Misiones</span></div><div class="hq-stat"><b>${summary.stars}/36</b><span>Estrellas</span></div><div class="hq-stat"><b>${summary.wins}</b><span>Victorias</span></div></div>
+      <div class="hq-actions">${btn('play','DESPLEGAR · NIVEL '+missionNumber(n)+' →')}${btn('levels','Mapa de campaña','secondary')}</div>${signoutLink()}
+      <details class="hq-controls"><summary>Controles y órdenes de Matthias</summary><p>Mueve el ratón, arrastra o usa <span class="key">A</span> / <span class="key">D</span>. Disparo automático. Esquiva las marcas rojas y dispara al jefe desde el centro.</p></details>
+      <div class="hq-footer">DISCIPLINA PRUSIANA · NINGÚN PEÓN SE QUEDA ATRÁS</div>`);
+    paintMenuLandscapes();
+  }
+  function levelsMenu(){
+    state='select';game=makeGame(selectedStage);ui.hud.hidden=true;
+    const cards=Array.from({length:12},(_,i)=>{
+      const n=i+1,locked=n>progress.unlocked,stars=progress.stars[i],best=progress.best[i];
+      const record=!locked&&best>0?`<small>MEJOR ${best.toLocaleString('es-ES')}</small>`:'';
+      const status=locked?'CERRADO':stars?'★'.repeat(stars)+'☆'.repeat(3-stars):'DISPONIBLE';
+      return `<button class="level ${n===selectedStage?'current':''}" data-action="pick" data-level="${n}" aria-pressed="${n===selectedStage}" aria-label="Nivel ${n}: ${stageNames[i]}, ${locked?'bloqueado':stars+' de 3 estrellas'}" ${locked?'disabled':''}><strong>${missionNumber(n)}</strong><span>${status}</span>${record}</button>`;
+    });
+    const sectors=sectorNames.map((name,i)=>{
+      const cleared=progress.stars.slice(i*3,i*3+3).filter(s=>s>0).length;
+      return `<section class="sector-card" data-sector="${sceneryProfile(i*3+1)[0]}">${landscape(i*3+1)}<div class="sector-caption"><span>${missionNumber(i+1)} · ${name}</span><span>${cleared}/3</span></div><div class="sector-nodes">${cards.slice(i*3,i*3+3).join('')}</div></section>`;
+    }).join('');
+    showScreen(`<div class="hq-top"><p class="eyebrow">SHADOWOPS · MAPA DE CAMPAÑA</p><span class="hq-id">${campaignSummary().cleared}/12 COMPLETADAS</span></div>
+      <h2>Selecciona operación</h2><div class="sector-grid">${sectors}</div>
+      <div class="selected-brief"><div><span class="mission-tag">Objetivo seleccionado</span><div class="stagename" id="selectedName">${selectedStage}. ${stageNames[selectedStage-1]}</div><p class="tiny">${bossNames[selectedStage-1]}</p></div><div class="target" id="starTarget">3★: rescata al héroe y llega con ${survivorStarTarget(selectedStage)} tropas.</div></div>
+      <div class="hq-actions">${btn('play','INICIAR OPERACIÓN →')}${btn('menu','← Volver al cuartel','secondary')}</div><div class="hq-footer"><button class="mutedlink" data-action="reset">Borrar progreso local</button></div>`);
+    paintMenuLandscapes();
+  }
   function pauseMenu(){state='paused';showScreen(`<p class="eyebrow">ALTO EL FUEGO</p><h2>Operación en pausa</h2><p>Matthias te concede cinco segundos de descanso. No te acostumbres.</p>${btn('resume','REANUDAR OPERACIÓN →')}${btn('retry','Reiniciar nivel','secondary')}${btn('menu','Abandonar al cuartel','secondary')}${signoutLink()}`);}
   function endMenu(won){state=won?'won':'lost';const n=game.n;let stars=0,points=game.score+game.troops*12+Math.round((game.attack-1)*300)+game.kills*30;
     if(won){stars=1+Number(game.hero)+Number(game.troops>=survivorStarTarget(n));const better=Math.max(stars,progress.stars[n-1]);progress.stars[n-1]=better;progress.best[n-1]=Math.max(points,progress.best[n-1]);progress.wins++;progress.unlocked=Math.max(progress.unlocked,Math.min(12,n+1));save(PROGRESS_KEY,progress);}
