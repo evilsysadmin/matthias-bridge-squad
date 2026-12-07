@@ -355,8 +355,82 @@
       ctx.restore();
     }
   }
-  function drawBoss(){const q=projected(0,game.length),s=175*q.p;if(q.dz< -1||q.dz>140)return;ctx.save();ctx.translate(q.x,q.y);const wobble=Math.sin(t*2.6)*s*.02;ctx.fillStyle='#06151c6e';ctx.beginPath();ctx.ellipse(0,s*.08,s*.8,s*.27,0,0,7);ctx.fill();roundRect(-s*.69,-s*.37,s*1.38,s*.33,s*.15,'#2d363d');for(const i of [-1,1]){roundRect(i*s*.44-s*.21,-s*.4,s*.42,s*.38,s*.14,'#485258');for(let j=0;j<3;j++)line(i*s*.44-s*.15+j*s*.12,-s*.34,i*s*.44-s*.15+j*s*.12,-s*.09,'#85918a',Math.max(1,s*.03))}
-    roundRect(-s*.46,-s*1.33+wobble,s*.92,s*.94,s*.13,'#6c4b45');roundRect(-s*.35,-s*1.58+wobble,s*.70,s*.42,s*.12,'#a96d5c');roundRect(-s*.38,-s*1.58+wobble,s*.76,s*.13,s*.06,'#d4a985');roundRect(-s*.23,-s*1.37+wobble,s*.46,s*.14,s*.05,'#ffbf81');roundRect(-s*.06,-s*1.03+wobble,s*.12,s*.35,s*.025,'#a2c7ba');roundRect(-s*.56,-s*1.14+wobble,s*.21,s*.55,s*.1,'#536369');roundRect(s*.34,-s*1.17+wobble,s*.45,s*.22,s*.04,'#39474d');roundRect(s*.60,-s*1.13+wobble,s*.34,s*.14,s*.03,'#c6a77d');textDraw('☠',0,-s*.82+wobble,Math.max(11,s*.33),'#fbe7be');
+  // Twelve bosses, four mechanical silhouettes and individual paint schemes.
+  // This is cosmetic only: the existing boss position, aim, HP and timing
+  // remain the sole source of truth for combat.
+  const bossCoats=[
+    ['#91634b','#d9aa76','#ffdd8a'],['#596b75','#a6b8bf','#e9c27f'],['#8d5847','#c17b62','#ffb776'],
+    ['#5b7182','#95bdc6','#bdf0e8'],['#6a7757','#b2be86','#f0dfa3'],['#7c565f','#c78e91','#f9b9a2'],
+    ['#765e48','#c59b63','#ffc57a'],['#4d6c6d','#91b3a5','#c6f4cc'],['#77546e','#ba90bc','#f2bfde'],
+    ['#72574e','#c68e73','#ffc797'],['#485568','#899bb2','#bfe0fd'],['#593d4b','#b46d73','#ffe0a0']
+  ];
+  function bossAppearance(n){
+    const index=clamp(Math.floor(n)-1,0,11);
+    return {family:Math.floor(index/3),coat:bossCoats[index]};
+  }
+  function paintBoss(s,wobble,n,warning=false){
+    const {family,coat}=bossAppearance(n),[armor,edge,light]=coat;
+    const rect=(x,y,w,h,r,color)=>roundRect(x*s,y*s,w*s,h*s,r*s,color);
+    const plate=(points,color)=>poly(points.map(([x,y])=>[x*s,(y+wobble/s)*s]),color);
+    const seam=(x,y,x2,y2,color,width=.025)=>line(x*s,y*s,x2*s,y2*s,color,Math.max(1,width*s));
+    const gradient=ctx.createLinearGradient(0,-s*1.6,0,-s*.3);
+    gradient.addColorStop(0,edge);gradient.addColorStop(.42,armor);gradient.addColorStop(1,'#25363c');
+    // Grounded caterpillar tracks, articulated wheel hubs and chassis.
+    rect(-.78,-.40,1.56,.40,.12,'#172a33');
+    for(const side of [-1,1]){
+      const x=side*.51;
+      rect(x-.25,-.43,.50,.40,.10,'#3c4a4e');
+      for(let j=0;j<4;j++){
+        rect(x-.20+j*.105,-.36,.070,.25,.02,'#677372');
+        rect(x-.19+j*.105,-.32,.050,.15,.02,'#27383f');
+      }
+    }
+    rect(-.66,-.48,1.32,.22,.07,edge);
+    rect(-.56,-.39,1.12,.10,.03,'#26383e');
+    // Broad armor, flank plates, central glowing optic.
+    plate([[-.59,-.48],[-.65,-1.03],[-.40,-1.36],[.40,-1.36],[.65,-1.03],[.59,-.48]],'#24333c');
+    plate([[-.52,-.54],[-.56,-.99],[-.34,-1.29],[.34,-1.29],[.56,-.99],[.52,-.54]],gradient);
+    for(const side of [-1,1]){
+      plate([[side*.33,-1.04],[side*.61,-1.15],[side*.68,-.70],[side*.38,-.64]],armor);
+      seam(side*.42,-.80,side*.56,-.83,edge);
+      for(let j=0;j<3;j++)rect(side*.42-.045,-.70-j*.09,.09,.028,.008,'#25363b');
+    }
+    rect(-.27,-1.47+wobble/s,.54,.31,.08,'#26363e');
+    rect(-.23,-1.43+wobble/s,.46,.20,.05,edge);
+    rect(-.18,-1.36+wobble/s,.36,.065,.022,warning?'#ff7b71':light);
+    rect(-.07,-1.13+wobble/s,.14,.35,.035,'#263a41');
+    rect(-.035,-1.09+wobble/s,.07,.22,.02,light);
+    if(family===0){
+      // Assault vehicle: one offset armored turret.
+      rect(.35,-1.11,.48,.21,.045,'#26383e');
+      rect(.73,-1.07,.19,.13,.025,edge);
+      rect(.83,-1.04,.10,.07,.015,'#172a33');
+    }else if(family===1){
+      // Twin artillery silhouette.
+      for(const side of [-1,1]){
+        rect(side*.49-.13,-1.63,.26,.61,.045,'#25383f');
+        rect(side*.49-.09,-1.67,.18,.13,.025,edge);
+        rect(side*.49-.045,-1.67,.09,.06,.015,'#15272e');
+      }
+    }else if(family===2){
+      // Siege plow with reinforced wedge and slatted face.
+      plate([[-.75,-.53],[-.44,-.72],[.44,-.72],[.75,-.53],[.64,-.18],[-.64,-.18]],'#283d45');
+      plate([[-.65,-.48],[-.39,-.63],[.39,-.63],[.65,-.48],[.55,-.26],[-.55,-.26]],edge);
+      for(let j=-3;j<=3;j++)seam(j*.15,-.48,j*.15,-.29,'#374c50',.04);
+    }else{
+      // Heavy fortress: command crown, armored shoulder towers.
+      rect(-.35,-1.71,.70,.14,.035,edge);
+      for(const side of [-1,1]){
+        rect(side*.57-.17,-1.55,.34,.43,.045,'#25383f');
+        rect(side*.57-.125,-1.49,.25,.21,.035,armor);
+        rect(side*.57-.075,-1.40,.15,.055,.01,light);
+      }
+    }
+    textDraw(String(n).padStart(2,'0'),0,-s*.61,Math.max(8,s*.14),'#e9ead8','center',900);
+  }
+  function drawBoss(){const q=projected(0,game.length),s=175*q.p;if(q.dz< -1||q.dz>140)return;ctx.save();ctx.translate(q.x,q.y);
+    const wobble=Math.sin(t*2.6)*s*.02;ctx.fillStyle='#06151c6e';ctx.beginPath();ctx.ellipse(0,s*.08,s*.8,s*.27,0,0,7);ctx.fill();
+    paintBoss(s,wobble,game.n,game.bossPhase===2);
     if(game.bossPhase){textDraw(game.boss,0,-s*2.04,Math.max(9,s*.15),'#ffffff');healthBar(0,-s*1.87,s*2.1,Math.max(8,s*.13),game.bossHp/game.bossHP,'#ff8d80');const lined=bossAimFactor(game.x)>.65;textDraw(lined?'◉ EN MIRA':'↔ ALINEA LA ESCUADRA',0,-s*2.35,Math.max(9,s*.14),lined?'#d7ff9d':'#ffdf9c')}else{textDraw('JEFE FINAL',0,-s*1.85,Math.max(9,s*.14),'#ffd5a9')}
     ctx.restore();}
   // Three visual silhouettes share the same projection and gameplay positions.

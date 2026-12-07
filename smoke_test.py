@@ -89,6 +89,19 @@ TEST_HTML = HTML.replace(
       // can run between separate Playwright evaluate calls.
       return game.troops;
     };
+    window.__testBossArt__ = () => {
+      // Render each real boss in isolation on the game canvas, comparing
+      // output while holding the camera, lighting and animation phase fixed.
+      const signatures=[],families=[];
+      ctx.save();
+      for(let n=1;n<=12;n++){
+        ctx.fillStyle='#10232a';ctx.fillRect(0,0,W,H);
+        ctx.save();ctx.translate(W/2,H*.65);paintBoss(65,0,n);ctx.restore();
+        signatures.push(canvas.toDataURL());families.push(bossAppearance(n).family);
+      }
+      ctx.restore();
+      return {unique:new Set(signatures).size,families};
+    };
     window.__testSetupBossWithEscort__ = () => {
       start(4);
       game.world=game.length-14;game.speed=0;
@@ -175,6 +188,9 @@ with sync_playwright() as p:
         assert page.evaluate('__MBS_TEST__.gateOutcome(9, {op:"−", n:99})') == 1
         # Boss auto-fire is now an actual lane mechanic: it cannot deal
         # any damage from the outside railing and peaks at center.
+        boss_art = page.evaluate('__testBossArt__()')
+        assert boss_art['unique'] == 12, boss_art
+        assert boss_art['families'] == [0]*3+[1]*3+[2]*3+[3]*3, boss_art
         assert page.evaluate('__MBS_TEST__.bossAimFactor(0)') == 1
         assert page.evaluate('__MBS_TEST__.bossAimFactor(-3.05)') == 0
         assert 0 < page.evaluate('__MBS_TEST__.bossAimFactor(1.65)') < 1
