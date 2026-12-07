@@ -19,7 +19,7 @@ La dirección de producción solicitada es **https://bridgesquad.shadowops.dpdns
 - 12 niveles desbloqueables con nombres y jefes distintos.
 - Puertas de suma, multiplicación, sustracción y división.
 - Enemigos, barriles, pinchos, mejoras de ataque, liberación de héroe y jefes que disparan.
-- Hasta tres estrellas por nivel, mejor puntuación visible desde la selección de misión y persistencia local (localStorage).
+- Hasta tres estrellas por nivel: una por victoria, otra por rescatar al héroe y otra por superar el umbral visible de supervivientes; mejor puntuación visible desde la selección de misión y persistencia local (localStorage).
 - Diseño adaptable para PC y móviles, controles táctiles y sonido sintetizado opcional.
 
 ## Desarrollo
