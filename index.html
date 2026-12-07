@@ -181,7 +181,34 @@
   canvas.addEventListener('pointerup',()=>isPointer=false);canvas.addEventListener('pointercancel',()=>isPointer=false);
   addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowleft','arrowright',' ','a','d','p','r','m','escape','enter'].includes(k))e.preventDefault();keys.add(k);if(k==='m'){settings.muted=!settings.muted;save(SETTINGS_KEY,settings);hudUpdate();}if(k==='r'&&(state==='playing'||state==='boss'||state==='paused'||state==='lost'))start(selectedStage);if(k==='p'||k==='escape'){if(state==='playing'||state==='boss')pauseMenu();else if(state==='paused'){state=game.bossPhase?'boss':'playing';hideScreen()}}if(k==='enter'&&state==='menu')start(selectedStage)});
   addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>{keys.clear();if(state==='playing'||state==='boss')pauseMenu()});
-  function burst(x,z,color,count=13){for(let i=0;i<count;i++){const a=Math.random()*Math.PI*2,v=20+Math.random()*100;fx.push({x,z,vx:Math.cos(a)*v,vy:-Math.random()*v-25,life:.45+Math.random()*.48,max:.9,color,size:2+Math.random()*5});}if(fx.length>180)fx.splice(0,fx.length-180);}
+  // Cosmetic events only. Bounded shared budget and no additional simulation
+  // objects: smoke, sparks and shockwaves never participate in hit detection.
+  const FX_LIMIT=180;
+  function trimFx(){if(fx.length>FX_LIMIT)fx.splice(0,fx.length-FX_LIMIT);}
+  function burst(x,z,color,count=13){
+    const amount=visualReducedMotion?Math.max(1,Math.ceil(count/3)):count;
+    for(let i=0;i<amount;i++){
+      const a=Math.random()*Math.PI*2,v=20+Math.random()*100,life=.35+Math.random()*.42;
+      fx.push({kind:'spark',x,z,vx:Math.cos(a)*v,vy:-Math.random()*v-25,
+        up:.12+Math.random()*.22,vu:.4+Math.random()*.6,life,max:life,color,size:2+Math.random()*4});
+    }
+    trimFx();
+  }
+  function blast(x,z,color,count=18){
+    burst(x,z,color,count);
+    const duration=visualReducedMotion?.22:.48;
+    fx.push({kind:'ring',x,z,life:duration,max:duration,color,size:count>=50?62:36});
+    if(!visualReducedMotion){
+      const amount=count>=50?12:5;
+      for(let i=0;i<amount;i++){
+        const life=.65+Math.random()*.5;
+        fx.push({kind:'smoke',x:x+(Math.random()-.5)*.8,z:z+(Math.random()-.5),
+          vx:(Math.random()-.5)*22,up:.1,vu:.5+Math.random()*.35,life,max:life,
+          color:'#61747a',size:9+Math.random()*10});
+      }
+    }
+    trimFx();
+  }
   function floatText(x,z,msg,color='#e9ffc4'){floats.push({x,z,txt:String(msg),color,life:1.35});if(floats.length>28)floats.shift();}
   function casualty(n,why,ranged=false){const before=game.troops,lost=Math.min(before,Math.max(0,Math.ceil(n)));if(!lost)return;
     // The freed hero intercepts exactly ONE direct enemy volley.
@@ -189,12 +216,12 @@
     if(ranged&&game.heroGuard){
       game.heroGuard=false;game.heroBlocks++;game.score+=60;
       floatText(game.x,game.world+5,'🛡 BLOQUEADO','#eaffae');
-      burst(game.x,game.world+5,'#e4ffac',16);audio('boost');
+      blast(game.x,game.world+5,'#e4ffac',16);audio('boost');
       say('<b>Matthias:</b> El héroe ha parado el disparo. ¡Por fin alguien útil!',3.1);
       hudUpdate();
       return;
     }
-    game.troops-=lost;screenShake=Math.min(11,screenShake+lost*.26);floatText(game.x,game.world+4,`−${lost}`, '#ff9d9e');audio('hurt');
+    game.troops-=lost;screenShake=visualReducedMotion?0:Math.min(11,screenShake+lost*.26);floatText(game.x,game.world+4,`−${lost}`, '#ff9d9e');audio('hurt');
     if(game.troops<=0){game.troops=0;endMenu(false);audio('lose');return;}
     // Matthias saves his insults for serious tactical errors, not every scratch.
     if(why&&(lost>=6||lost>=before*.4)&&t>toastUntil)say(`<b>Matthias:</b> ${why}`,2.5);
@@ -207,11 +234,11 @@
         else if(missed<=-12&&game.gates>1&&t>toastUntil)say('<b>Matthias:</b> Buena elección. Hasta un recluta tiene sus momentos.',3);
         else if(game.gates===1&&t>toastUntil)say('<b>Matthias:</b> Más soldados. Más problemas para el enemigo.',2.6);}}
       for(const o of game.objects){if(o.used)continue;const dz=o.z-game.world;
-        if(o.type==='hazard'&&dz<=.85){o.used=true;if(Math.abs(o.x-game.x)<1.12){casualty(o.strength,'¡Una trampa! Mirad por dónde pisáis.');burst(o.x,o.z,'#fd9889',15);if(state==='lost')return;}else{game.score+=30}}
+        if(o.type==='hazard'&&dz<=.85){o.used=true;if(Math.abs(o.x-game.x)<1.12){casualty(o.strength,'¡Una trampa! Mirad por dónde pisáis.');blast(o.x,o.z,'#fd9889',15);if(state==='lost')return;}else{game.score+=30}}
         else if(o.type==='crate'&&dz<=.8){o.used=true;if(Math.abs(o.x-game.x)<1.23){game.attack=+(game.attack+o.bonus).toFixed(2);floatText(o.x,o.z,'ATK +'+o.bonus.toFixed(2),'#ffda83');burst(o.x,o.z,'#ffd080',23);if(t>toastUntil)say('<b>Matthias:</b> Armamento nuevo. Ahora sí que empieza la fiesta.',3);audio('boost')}else{floatText(o.x,o.z,'PERDIDO','#b5ced3')}}
         else if(o.type==='enemy'){
           if(o.hp>0&&dz<21&&dz>1&&Math.abs(o.x-game.x)<1.95){o.hp-=dt*game.troops*game.attack*.8;game.shots+=dt*12;if(Math.random()<dt*13)burst(o.x,o.z,'#ffcb92',3);}
-          if(o.hp<=0){o.used=true;o.shotTimer=0;o.aimX=null;game.kills++;game.score+=150;floatText(o.x,o.z,'ENEMIGO CAÍDO','#d7fc97');burst(o.x,o.z,'#ffb78b',14);}
+          if(o.hp<=0){o.used=true;o.shotTimer=0;o.aimX=null;game.kills++;game.score+=150;floatText(o.x,o.z,'ENEMIGO CAÍDO','#d7fc97');blast(o.x,o.z,'#ffb78b',14);}
           else if(dz<.9){o.used=true;o.shotTimer=0;o.aimX=null;if(Math.abs(o.x-game.x)<1.55){casualty(Math.ceil(o.strength*(o.hp/o.maxHp)),'¡Nos han pillado sin cobertura!');if(state==='lost')return;}}
           else if(dz<31&&dz>1){
             // Sentries lock a ground position, not the player's live location.
@@ -221,6 +248,7 @@
               if(o.shotTimer===0){
                 if(Math.abs(game.x-o.aimX)<.88){casualty(Math.max(2,Math.ceil(o.strength*.48)),'¡Nos han fijado la posición! ¡Moveos!',true);if(state==='lost')return;}
                 else{game.score+=35;floatText(game.x,game.world+4,'ESQUIVADO','#b5ffb7');}
+                blast(o.aimX,game.world+4.4,'#ff9c76',12);
                 o.aimX=null;o.reload=2.1;
               }
             }else if(o.reload>0){o.reload=Math.max(0,o.reload-dt);}
@@ -241,10 +269,10 @@
       game.bossHp-=dt*game.troops*game.attack*.50*aim;
       game.shots+=dt*15*aim;
       if(aim>.01&&Math.random()<dt*12*aim)burst((Math.random()-.5)*1.5,game.length,'#ffd484',3);
-      if(game.bossHp<=0){game.bossHp=0;game.score+=1500+game.n*180;endMenu(true);audio('win');burst(0,game.length,'#ffdd86',70);return}
+      if(game.bossHp<=0){game.bossHp=0;game.score+=1500+game.n*180;endMenu(true);audio('win');blast(0,game.length,'#ffdd86',70);return}
       game.bossClock+=dt;
       if(game.bossPhase===1&&game.bossClock>=game.bossFire-1.0){game.bossPhase=2;game.bossAim=game.x;game.bossClock=0;}
-      else if(game.bossPhase===2&&game.bossClock>=1.0){game.bossPhase=3;game.bossClock=0;game.bossBlast=.5;if(Math.abs(game.x-game.bossAim)<1.25){casualty(3+Math.ceil(game.n*.55),'¡Esquivando bombas con los pies, incompetentes!',true);if(state==='lost')return;}else{game.score+=75;floatText(game.x,game.world+5,'ESQUIVADO','#b5ffb7');if(game.n>=3&&t>toastUntil)say('<b>Matthias:</b> ¡Bien esquivado! Quizá merezcas conservar tus extremidades.',3);}burst(game.bossAim,game.world+5,'#ff9c76',18)}
+      else if(game.bossPhase===2&&game.bossClock>=1.0){game.bossPhase=3;game.bossClock=0;game.bossBlast=.5;if(Math.abs(game.x-game.bossAim)<1.25){casualty(3+Math.ceil(game.n*.55),'¡Esquivando bombas con los pies, incompetentes!',true);if(state==='lost')return;}else{game.score+=75;floatText(game.x,game.world+5,'ESQUIVADO','#b5ffb7');if(game.n>=3&&t>toastUntil)say('<b>Matthias:</b> ¡Bien esquivado! Quizá merezcas conservar tus extremidades.',3);}blast(game.bossAim,game.world+5,'#ff9c76',18)}
       else if(game.bossPhase===3&&game.bossClock>=.47){game.bossPhase=1;game.bossClock=0;}
     }
     game.peak=Math.max(game.peak,game.troops);hudUpdate();
@@ -580,7 +608,48 @@
     const p=projected(game.x,game.world+5.5),badgeY=p.y-85*p.p;if(game.troops>10){roundRect(p.x-25*p.p,badgeY-18*p.p,50*p.p,21*p.p,8*p.p,'#082a32dd');textDraw('×'+game.troops,p.x,badgeY-7*p.p,Math.max(9,17*p.p),'#eaffb6');}
     if(state==='boss'&&bossAimFactor(game.x)>.1){for(let k=0;k<Math.min(8,Math.ceil(game.troops/8));k++){const fireX=game.x+(Math.sin(t*12+k)*.8);const a=projected(fireX,game.world+6),b=projected((Math.random()-.5)*.8,game.world+19);if(Math.sin(t*21+k*2.2)>.48)line(a.x,a.y-20*a.p,b.x,b.y-65*b.p,'#ffdc81be',Math.max(1,2.5*a.p));}}
   }
-  function drawFloatingAndFx(dt){for(let i=fx.length-1;i>=0;i--){const p=fx[i];p.life-=dt;p.x+=p.vx*dt/65;p.z+=p.vy*dt/90;const a=projected(p.x,p.z);ctx.globalAlpha=clamp(p.life/p.max,0,1);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(a.x,a.y,Math.max(1,p.size*a.p),0,7);ctx.fill();if(p.life<=0)fx.splice(i,1)}ctx.globalAlpha=1;for(let i=floats.length-1;i>=0;i--){const f=floats[i];f.life-=dt;const p=projected(f.x,f.z);ctx.save();ctx.globalAlpha=clamp(f.life,0,1);textDraw(f.txt,p.x,p.y-70-35*(1.35-f.life),Math.max(11,19*p.p),f.color);ctx.restore();if(f.life<=0)floats.splice(i,1)}}
+  function drawFloatingAndFx(dt){
+    ctx.save();
+    for(let i=fx.length-1;i>=0;i--){
+      const p=fx[i];p.life-=dt;
+      if(p.life<=0){fx.splice(i,1);continue;}
+      const fade=clamp(p.life/p.max,0,1),age=1-fade;
+      if(p.kind==='ring'){
+        const a=projected(p.x,p.z),r=Math.max(2,p.size*a.p*(.25+age*.95));
+        ctx.globalAlpha=fade*.65;ctx.strokeStyle=p.color;ctx.lineWidth=Math.max(1,3*a.p*fade);
+        ctx.beginPath();ctx.ellipse(a.x,a.y,r,r*.32,0,0,Math.PI*2);ctx.stroke();
+        if(age<.3){
+          ctx.globalAlpha=(1-age/.3)*.65;ctx.fillStyle='#fff0c8';
+          ctx.beginPath();ctx.ellipse(a.x,a.y-5*a.p,r*.38,r*.22,0,0,Math.PI*2);ctx.fill();
+        }
+      }else if(p.kind==='smoke'){
+        p.x+=p.vx*dt/65;p.up+=p.vu*dt;
+        const a=projected(p.x,p.z,p.up),r=Math.max(1,p.size*a.p*(.55+age));
+        ctx.globalAlpha=fade*.27;ctx.fillStyle=p.color;ctx.beginPath();
+        ctx.ellipse(a.x,a.y,r,r*.75,0,0,Math.PI*2);ctx.fill();
+      }else{
+        const before=projected(p.x,p.z,p.up);
+        p.x+=p.vx*dt/65;p.z+=p.vy*dt/90;p.up=Math.max(0,p.up+p.vu*dt);
+        p.vu-=2.2*dt;
+        const a=projected(p.x,p.z,p.up);
+        ctx.globalAlpha=fade;ctx.fillStyle=p.color;ctx.beginPath();
+        ctx.arc(a.x,a.y,Math.max(1,p.size*a.p*fade),0,Math.PI*2);ctx.fill();
+        if(!visualReducedMotion){
+          line(before.x,before.y,a.x,a.y,p.color,Math.max(1,2*a.p*fade));
+        }
+      }
+    }
+    ctx.restore();
+    // Tactical text stays above the transient effects.
+    for(let i=floats.length-1;i>=0;i--){
+      const f=floats[i];f.life-=dt;
+      if(f.life<=0){floats.splice(i,1);continue;}
+      const p=projected(f.x,f.z);ctx.save();ctx.globalAlpha=clamp(f.life,0,1);
+      const y=p.y-70-35*(1.35-f.life),size=Math.max(11,19*p.p);
+      textDraw(f.txt,p.x+1,y+2,size,'#10252b');
+      textDraw(f.txt,p.x,y,size,f.color);ctx.restore();
+    }
+  }
   function drawWorld(dt){if(!game)return;ctx.save();if(screenShake>.1){ctx.translate((Math.random()-.5)*screenShake,(Math.random()-.5)*screenShake);screenShake*=.89;}drawBackground();drawBridge();const objs=[...game.groups,...game.objects,{type:'boss',z:game.length}].sort((a,b)=>b.z-a.z);for(const o of objs){if(o.type==='gate')drawGate(o);else if(o.type==='hazard')drawHazard(o);else if(o.type==='crate')drawCrate(o);else if(o.type==='enemy')drawEnemy(o);else if(o.type==='cage')drawCage(o);else if(o.type==='boss')drawBoss()}
     drawSquad();drawFloatingAndFx(dt);ctx.restore();}
   function frame(ms){requestAnimationFrame(frame);const dt=Math.min((ms-last)/1000||0,.05);last=ms;t+=dt;update(dt);drawWorld(dt);} 
