@@ -9,6 +9,18 @@ HTML = (ROOT / 'index.html').read_text(encoding='utf-8')
 TEST_HTML = HTML.replace(
     'mainMenu();requestAnimationFrame(frame);',
     '''mainMenu();
+    window.__testBridgeGrid__ = (world, step) => bridgeGrid(world, step);
+    window.__testBridgePixels__ = () => {
+      drawBackground();drawBridge();
+      const colors = new Set();
+      for(const x of [.06,.12,.25,.5,.75,.88,.94]){
+        for(const y of [.53,.62,.72,.82,.92]){
+          const pixel=ctx.getImageData(Math.floor(W*x*DPR),Math.floor(H*y*DPR),1,1).data;
+          colors.add(Array.from(pixel).join(','));
+        }
+      }
+      return colors.size;
+    };
     window.__testStart__ = n => start(n);
     window.__testStep__ = (seconds, x, tacticalBoss=false) => {
       if(x !== undefined){targetX=x;game.x=x;}
@@ -129,6 +141,14 @@ with sync_playwright() as p:
         assert art['unique'] == 3 and art['minOpaque'] > 1000 and art['minColors'] > 12, art
         assert art['cacheReuse'] and art['motion'] and art['cacheSize'] == 12, art
         assert page.evaluate('__MBS_TEST__.getState()') == 'menu'
+        # World-space deck seams cannot slide with a small camera movement.
+        assert page.evaluate('__testBridgeGrid__(0,4)') == 148
+        assert page.evaluate('__testBridgeGrid__(1,4)') == 148
+        assert page.evaluate('__testBridgeGrid__(2,4)') == 152
+        assert page.evaluate('__testBridgeGrid__(0,11)') == page.evaluate('__testBridgeGrid__(2,11)')
+        # Exercise the real Canvas renderer on desktop and mobile, including
+        # its water, deck, side strips and rail geometry.
+        assert page.evaluate('__testBridgePixels__()') >= 8
         page.locator('[data-action="levels"]').click()
         assert page.locator('button.level').count() == 12
         assert page.locator('button.level:not([disabled])').count() == 1

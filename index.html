@@ -261,12 +261,66 @@
     poly([[0,H*.61],[W*.14,H*.50],[W*.23,H*.61],[W*.34,H*.56],[W*.47,H*.72],[W*.60,H*.59],[W*.72,H*.64],[W*.87,H*.51],[W,H*.63],[W,H],[0,H]],'#25494ec0');
     poly([[0,H*.8],[W*.22,H*.69],[W*.35,H*.9],[W*.66,H*.85],[W*.81,H*.70],[W,H*.81],[W,H],[0,H]],'#163d45b0');
   }
-  function drawBridge(){const z0=game.world-7,z1=game.world+150;for(let z=z1;z>z0;z-=3){const near=z-3,a=projected(-4.25,z),b=projected(4.25,z),c=projected(4.25,near),d=projected(-4.25,near),visible=near>=game.world-6;
-      if(!visible)continue;poly([[a.x,a.y],[b.x,b.y],[c.x,c.y],[d.x,d.y]],((Math.floor(z/3)%2)===0)?'#c6b8a4':'#b3a995');
-      const edge1=projected(-4.38,z),edge2=projected(-4.38,near),edge3=projected(4.38,z),edge4=projected(4.38,near);line(edge1.x,edge1.y,edge2.x,edge2.y,'#eee1cb',Math.max(1,5*c.p));line(edge3.x,edge3.y,edge4.x,edge4.y,'#e6d9c7',Math.max(1,5*c.p));
-      if(Math.floor(z/3)%5===0){const lc=projected(0,z),lcc=projected(0,near);line(lc.x,lc.y,lcc.x,lcc.y,'#f8ebcb66',Math.max(1,3*c.p));}
+  // World-anchored geometry: seams, plates and posts move past the camera,
+  // rather than being regenerated at a fixed distance every frame.
+  function bridgeGrid(world,step,far=150){return Math.floor((world+far)/step)*step;}
+  function drawBridge(){
+    const world=game.world,near=world-5,far=world+150;
+    const quad=(left,right,z1,z0,up=0)=>{
+      const a=projected(left,z1,up),b=projected(right,z1,up),
+        c=projected(right,z0,up),d=projected(left,z0,up);
+      return [[a.x,a.y],[b.x,b.y],[c.x,c.y],[d.x,d.y]];
+    };
+    const stroke=(x,z,x2,z2,color,width,up=0,up2=up)=>{
+      const a=projected(x,z,up),b=projected(x2,z2,up2);
+      line(a.x,a.y,b.x,b.y,color,Math.max(.7,width*Math.max(a.p,b.p)));
+    };
+    // Estuary and calm horizontal reflections, behind all bridge geometry.
+    const water=ctx.createLinearGradient(0,H*.48,0,H);
+    water.addColorStop(0,'#527d7d99');water.addColorStop(1,'#0d3442');
+    ctx.fillStyle=water;ctx.fillRect(0,H*.48,W,H*.52);
+    for(let i=0;i<24;i++){
+      const y=H*(.49+i*.021),p=(y/H-.47)/.53;
+      const shift=Math.sin(i*2.7+t*.42)*W*.035;
+      const length=W*(.025+p*.10);
+      for(const side of [-1,1]){
+        const x=W*(side<0?.12:.88)+shift+Math.sin(i*5.31)*W*.07;
+        line(x-length/2,y,x+length/2,y,i%3===0?'#d7c5a644':'#8ebbb62a',Math.max(.7,p*2));
+      }
     }
-    for(const side of [-1,1]){for(let z=game.world+145;z>game.world-5;z-=11){let a=projected(side*4.48,z),b=projected(side*4.48,z,1.5),c=projected(side*4.48,z-11,1.5);line(a.x,a.y,b.x,b.y,'#547c76',Math.max(1,7*a.p));line(b.x,b.y,c.x,c.y,'#6c9690',Math.max(1,4*a.p));let cap=projected(side*4.48,z,1.5);ctx.beginPath();ctx.arc(cap.x,cap.y,Math.max(1,3*a.p),0,7);ctx.fillStyle='#e4c287';ctx.fill();}}
+    // Continuous deck, dark sidewalls and raised steel edge strips.
+    poly(quad(-4.52,4.52,far,near,-.20),'#31484c');
+    poly(quad(-4.25,4.25,far,near),'#8f9188');
+    for(let z=bridgeGrid(world,4);z>near;z-=4){
+      const z0=Math.max(near,z-4),index=Math.floor(z/4);
+      poly(quad(-4.25,4.25,z,z0),index%2===0?'#b7b3a5':'#aaa99c');
+      poly(quad(-4.25,-3.85,z,z0),'#798985');
+      poly(quad(3.85,4.25,z,z0),'#798985');
+      stroke(-3.85,z,3.85,z,'#616d687d',1.8);
+      stroke(-3.85,z-.13,3.85,z-.13,'#e4ded04c',1);
+      if(index%2===0)stroke(0,z-.7,0,Math.max(z0,z-2.6),'#f4e3b59c',3);
+      if(index%3===0){
+        for(const side of [-1,1]){
+          const a=projected(side*3.99,z-.6);
+          ctx.fillStyle='#414f50';ctx.beginPath();
+          ctx.ellipse(a.x,a.y,Math.max(.8,2.4*a.p),Math.max(.65,1.3*a.p),0,0,Math.PI*2);ctx.fill();
+        }
+      }
+    }
+    for(const side of [-1,1]){
+      stroke(side*4.25,far,side*4.25,near,'#e2dfc9',5);
+      stroke(side*4.42,far,side*4.42,near,'#3f5b5e',8);
+      // Two continuous rails and anchored posts; no moving collision bounds.
+      stroke(side*4.48,far,side*4.48,near,'#33555a',8,1.48);
+      stroke(side*4.48,far,side*4.48,near,'#a2bab0',3,1.52);
+      stroke(side*4.48,far,side*4.48,near,'#587a7b',4,.75);
+      for(let z=bridgeGrid(world,11,145);z>near;z-=11){
+        stroke(side*4.48,z,side*4.48,z,'#385457',9,0,1.53);
+        stroke(side*4.48,z,side*4.48,z,'#a5b6a8',3,0,1.53);
+        const cap=projected(side*4.48,z,1.55);
+        roundRect(cap.x-4*cap.p,cap.y-2*cap.p,8*cap.p,4*cap.p,1.5*cap.p,'#d7ba82');
+      }
+    }
   }
   function drawGate(g){const dz=g.z-game.world;if(dz<-.6||dz>125)return;
     const next=game.groups.find(other=>!other.used);
