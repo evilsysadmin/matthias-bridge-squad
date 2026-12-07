@@ -196,6 +196,37 @@ with sync_playwright() as p:
     if which('chromium'):
         browser_args['executable_path'] = which('chromium')
     browser = p.chromium.launch(**browser_args)
+    # Dedicated menu layout checks on narrow handsets.
+    for width in (360,390,430):
+        layout = browser.new_page(viewport={'width':width,'height':800}, is_mobile=True, has_touch=True)
+        layout_errors=[]
+        layout.on('pageerror', lambda e: layout_errors.append(str(e)))
+        layout.set_content(HTML)
+        assert layout.locator('.hq-mission').is_visible()
+        assert 'SARGENTO CHATARRA' in layout.locator('.hq-mission').inner_text()
+        assert layout.locator('.hq-stat').count() == 3
+        assert layout.locator('.hq-controls').get_attribute('open') is None
+        layout.locator('.hq-controls summary').click()
+        assert layout.locator('.hq-controls').get_attribute('open') is not None
+        for view in ('menu','select'):
+            if view == 'select':
+                layout.locator('[data-action="levels"]').click()
+                assert layout.locator('.sector-card').count() == 4
+                assert layout.locator('button.level').count() == 12
+                assert layout.locator('button.level[aria-pressed="true"]').count() == 1
+                assert layout.locator('button.level:not([disabled])').count() == 1
+                assert layout.locator('.sector-card canvas').count() == 4
+            assert layout.evaluate("""() => {
+                const modal=document.querySelector('#modal');
+                const r=modal.getBoundingClientRect();
+                return r.left>=-1 && r.right<=innerWidth+1 &&
+                    modal.scrollWidth<=modal.clientWidth+1 &&
+                    document.documentElement.scrollWidth<=innerWidth+1;
+            }"""), (width,view)
+        layout.locator('[data-action="menu"]').click()
+        assert layout.locator('.hq-mission').is_visible()
+        assert not layout_errors, layout_errors
+        layout.close()
     for width,height in [(1440,900),(390,844)]:
         page = browser.new_page(viewport={'width':width,'height':height})
         errors=[]
@@ -230,6 +261,8 @@ with sync_playwright() as p:
         assert page.evaluate('__testBridgePixels__()') >= 8
         page.locator('[data-action="levels"]').click()
         assert page.locator('button.level').count() == 12
+        assert page.locator('.sector-card').count() == 4
+        assert page.locator('#selectedName').inner_text() == '1. El primer puente'
         assert page.locator('button.level:not([disabled])').count() == 1
         assert '18 tropas' in page.locator('#starTarget').inner_text()
         page.locator('[data-action="play"]').click()
