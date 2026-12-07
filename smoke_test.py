@@ -40,6 +40,22 @@ TEST_HTML = HTML.replace(
       mainMenu();
       return new Set([benefit,penalty,spent]).size;
     };
+    window.__testCombatArt__ = () => {
+      start(1);
+      const x=game.x,z=game.world+5;
+      ctx.fillStyle='#10232a';ctx.fillRect(0,0,W,H);
+      const before=canvas.toDataURL();
+      blast(x,z,'#ffb78b',18);
+      const kinds=[...new Set(fx.map(p=>p.kind))].sort();
+      drawFloatingAndFx(.016);
+      const changed=canvas.toDataURL()!==before;
+      for(let i=0;i<30;i++)blast(x,z,'#ffb78b',70);
+      const bounded=fx.length<=180;
+      drawFloatingAndFx(2);
+      const expired=fx.length===0;
+      mainMenu();
+      return {kinds,changed,bounded,expired};
+    };
     window.__testStart__ = n => start(n);
     window.__testStep__ = (seconds, x, tacticalBoss=false) => {
       if(x !== undefined){targetX=x;game.x=x;}
@@ -169,6 +185,9 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        combat_art = page.evaluate('__testCombatArt__()')
+        assert combat_art == {'kinds':['ring','smoke','spark'],
+                              'changed':True,'bounded':True,'expired':True}, combat_art
         # Gate advice must follow actual arithmetic, including capped ties.
         assert page.evaluate('__testGateVisual__({op:"+",n:11},7,{op:"×",n:2},true)') == {
             'result':18, 'good':True, 'recommended':True, 'equal':False}
