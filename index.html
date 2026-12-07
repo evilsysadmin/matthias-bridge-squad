@@ -72,6 +72,36 @@
       .selected-brief{padding:9px;gap:8px}.selected-brief .target{font-size:10px}.mission-dossier{padding:10px 12px}
     }
     @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
+    /* Battle command strip: preserve the entire middle of the canvas for combat. */
+    .hud{padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+    .hud .top{display:grid;grid-template-columns:1fr minmax(0,auto) 1fr;align-items:center;gap:12px}
+    .hud .brand{min-width:0}.hud .brand .mark{flex:none;transform:none;border-radius:7px;background:#1f4244;border:1px solid #aac19a90;color:#d9ecab;box-shadow:none}
+    .hud .scoreboard{flex-wrap:nowrap;gap:0;border:1px solid #9dbbb070;border-radius:9px;overflow:hidden;background:#0c202aee}
+    .hud .stat{min-width:77px;border:0;border-radius:0;background:transparent;backdrop-filter:none;box-shadow:none;padding:8px 13px}
+    .hud .stat+.stat{border-left:1px solid #a1c9b833}.hud .stat .label{margin-top:3px}
+    .hud .actions{justify-self:end;align-items:center}.hud .iconbtn{width:44px;height:44px;border-radius:8px;background:#102732e8}
+    .hud .iconbtn:focus-visible{outline:2px solid #d5f680;outline-offset:2px}
+    .hud-route{grid-column:2;display:flex;align-items:center;gap:8px;width:100%;margin-top:-5px;color:#d0e3de;font-size:10px;font-weight:850;font-variant-numeric:tabular-nums}
+    .hud-route .progress{height:6px;flex:1;width:auto;border-radius:3px;background:#102d38;border-color:#96bcb14d}
+    .hud-route .bar{box-shadow:none;background:#b9e983}
+    .hud-bossbar{grid-column:2;width:100%;min-width:0;border:1px solid #e6b29a70;border-radius:8px;background:#211e29ed;padding:7px 9px;margin-top:-3px}
+    .hud-bossbar[hidden]{display:none}.bossbar-caption{display:flex;justify-content:space-between;align-items:center;gap:7px;font-size:10px;font-weight:900;color:#f5d6bd}
+    .bossbar-caption span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .bossbar-track{height:5px;margin-top:5px;border-radius:3px;background:#5b3f42;overflow:hidden}.bossbar-fill{height:100%;background:#ff967f;transition:width .12s}
+    .hud .bottom{gap:6px}.hud .gate-preview,.hud .boss-directive,.hud .threat-directive{border-radius:8px;line-height:1.35;padding:7px 12px}
+    .hud .threat-directive{order:-3;background:#642e36f2;border-color:#ff9b8e}.hud .boss-directive{order:-2}.hud .gate-preview{order:-1}
+    .hud .guard-chip{padding:4px 10px;font-size:10px;border-radius:6px}
+    .hud .toast{border-radius:8px;background:#102a34e8;max-width:min(520px,85vw);padding:8px 11px}
+    .hud[data-alert="true"] .toast{visibility:hidden}.hud[data-alert="true"] .hint{visibility:hidden}
+    @media(max-width:600px){
+      .hud .top{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+      .hud .brand{display:none}.hud .scoreboard{grid-column:1;justify-self:start;max-width:100%}
+      .hud .stat{min-width:0;padding:7px 9px;flex:1}.hud .stat .value{font-size:19px}.hud .stat .label{font-size:9px;letter-spacing:0}
+      .hud .actions{grid-column:2;gap:5px}.hud .iconbtn{width:44px;height:44px}
+      .hud-route,.hud-bossbar{grid-column:1/-1;margin-top:0}.hud-route{font-size:9px}
+      .hud .bottom{gap:5px}.hud .gate-preview,.hud .boss-directive,.hud .threat-directive{font-size:10px;padding:6px 9px;max-width:100%}
+      .hud .toast{max-width:100%;font-size:11px}.hud .hint{display:none}
+    }
   </style>
 </head>
 <body>
@@ -85,13 +115,14 @@
       <div class="stat soldiers"><span class="value" id="soldierCount">8</span><span class="label">TROPAS</span></div>
       <div class="stat attack"><span class="value" id="attackValue">1.0×</span><span class="label">ATAQUE</span></div>
     </div>
-    <div class="actions"><button class="iconbtn" id="muteBtn" title="Silenciar audio (M)" aria-label="Silenciar audio">♪</button><button class="iconbtn" id="pauseBtn" title="Pausa (P)" aria-label="Pausar">Ⅱ</button></div>
+    <div class="actions"><button class="iconbtn" id="muteBtn" title="Silenciar audio (M)" aria-label="Silenciar audio" aria-pressed="false">♪</button><button class="iconbtn" id="pauseBtn" title="Pausa (P)" aria-label="Pausar">Ⅱ</button></div>
+    <div class="hud-route"><span>AVANCE</span><div class="progress" role="progressbar" aria-label="Progreso de nivel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="bar" id="progressBar"></div></div><span id="routePercent">0%</span></div>
+    <div class="hud-bossbar" id="hudBossBar" hidden><div class="bossbar-caption"><span id="hudBossName"></span><span id="hudBossPercent">100%</span></div><div class="bossbar-track" role="progressbar" aria-label="Blindaje del jefe" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="bossbar-fill" id="hudBossFill"></div></div></div>
   </div>
   <div class="bottom">
     <div class="gate-preview" id="gatePreview" role="status" aria-live="polite" hidden></div>
     <div class="threat-directive" id="threatDirective" role="alert" aria-live="assertive" hidden></div>
     <div class="boss-directive" id="bossDirective" role="status" aria-live="polite" hidden></div>
-    <div class="progress" role="progressbar" aria-label="Progreso de nivel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="bar" id="progressBar"></div></div>
     <div class="guard-chip" id="heroGuard" role="status" aria-live="polite" hidden>🛡 HÉROE · ESCUDO LISTO</div>
     <div class="lowerrow"><div class="toast" id="toast"><span class="mhead">♟</span><span id="toastText"><b>Matthias:</b> Formación, desgraciados.</span></div><span class="hint" id="controlHint">ARRASTRA / RATÓN / A · D PARA MOVERTE</span></div>
   </div>
@@ -101,7 +132,7 @@
 (() => {
   'use strict';
   const $=s=>document.querySelector(s), canvas=$('#game'), ctx=canvas.getContext('2d',{alpha:false});
-  const ui={hud:$('#hud'),screen:$('#screen'),modal:$('#modal'),stage:$('#stageNo'),count:$('#soldierCount'),atk:$('#attackValue'),guard:$('#heroGuard'),gate:$('#gatePreview'),threat:$('#threatDirective'),boss:$('#bossDirective'),prog:$('#progressBar'),progress:$('.progress'),toast:$('#toast'),toastText:$('#toastText'),mute:$('#muteBtn'),pause:$('#pauseBtn')};
+  const ui={hud:$('#hud'),screen:$('#screen'),modal:$('#modal'),stage:$('#stageNo'),count:$('#soldierCount'),atk:$('#attackValue'),guard:$('#heroGuard'),gate:$('#gatePreview'),threat:$('#threatDirective'),boss:$('#bossDirective'),prog:$('#progressBar'),progress:$('.progress'),routePercent:$('#routePercent'),bossBar:$('#hudBossBar'),bossName:$('#hudBossName'),bossPercent:$('#hudBossPercent'),bossFill:$('#hudBossFill'),bossTrack:$('.bossbar-track'),toast:$('#toast'),toastText:$('#toastText'),mute:$('#muteBtn'),pause:$('#pauseBtn')};
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
   const rand=(seed)=>{let s=seed>>>0;return()=>{s=(Math.imul(1664525,s)+1013904223)>>>0;return s/4294967296}};
   const safeRead=(key,fallback)=>{try{const data=JSON.parse(localStorage.getItem(key));return data??fallback}catch{return fallback}};
@@ -248,9 +279,9 @@
     showScreen(`<p class="eyebrow">${won?'MISIÓN CUMPLIDA · VICTORIA':'MISIÓN FALLIDA · REAGRUPAMIENTO'}</p><h2>${won?'El puente es nuestro.':'Hasta el último peón.'}</h2><div class="stars">${won?'★'.repeat(stars)+'☆'.repeat(3-stars):'☆☆☆'}</div><p>${won?(stars===3?'Matthias: Héroe rescatado, tropas en pie y puente tomado. Casi pareces competente.':game.hero?'Matthias: Has salvado al héroe. Ahora aprende a conservar a los demás.':'Matthias: El jefe cayó, pero abandonaste al prisionero. Qué gran generosidad.'): 'Matthias exige nuevos reclutas. El enemigo ha hecho salchichas con tu escuadrón.'}</p><div class="rows"><div class="metric"><b>${game.troops}</b><span>Supervivientes</span></div><div class="metric"><b>${game.attack.toFixed(2)}×</b><span>Ataque</span></div><div class="metric"><b>${won?points.toLocaleString('es-ES'):'—'}</b><span>Puntos</span></div></div><p class="tiny" style="text-align:center">${game.hero?'✓ Héroe liberado':'✗ Héroe no liberado'} · ${game.gates} puertas · ${game.kills} enemigos neutralizados${game.hero?' · '+game.heroBlocks+' disparos interceptados':''}</p>${won&&n<12?btn('next',`SIGUIENTE NIVEL ${String(n+1).padStart(2,'0')} →`):btn('retry',won?'REPETIR NIVEL →':'REINTENTAR →')}${won&&n<12?btn('retry','Rejugar este nivel','secondary'):''}${btn('levels','Elegir nivel','secondary')}`);
   }
   ui.modal.addEventListener('click',e=>{const b=e.target.closest('button[data-action]');if(!b||b.disabled)return;const action=b.dataset.action; audio('tap');if(action==='menu')mainMenu();else if(action==='levels')levelsMenu();else if(action==='pick'){selectedStage=Number(b.dataset.level);levelsMenu();}else if(action==='play'||action==='retry'){start(selectedStage)}else if(action==='next'){selectedStage=Math.min(12,game.n+1);start(selectedStage)}else if(action==='resume'){state=game.bossPhase?'boss':'playing';hideScreen()}else if(action==='reset'){if(confirm('¿Borrar estrellas y niveles desbloqueados de este navegador?')){progress={unlocked:1,stars:Array(12).fill(0),best:Array(12).fill(0),wins:0};selectedStage=1;save(PROGRESS_KEY,progress);levelsMenu();}}});
-  function start(n){selectedStage=n;game=makeGame(n);fx=[];floats=[];targetX=game.x;keys.clear();state='playing';hideScreen();ui.stage.textContent=String(n).padStart(2,'0');say(`<b>Matthias:</b> ${['¡En formación, zopencos!','Que nadie se quede atrás.','Mis peones valen más que vuestra dignidad.','El puente es mío. Solo falta tomarlo.'][n%4]}`,4);audio('start');canvas.focus({preventScroll:true});}
+  function start(n){selectedStage=n;game=makeGame(n);fx=[];floats=[];targetX=game.x;keys.clear();state='playing';hideScreen();ui.stage.textContent=String(n).padStart(2,'0');say(`<b>Matthias:</b> ${['¡En formación, zopencos!','Que nadie se quede atrás.','Mis peones valen más que vuestra dignidad.','El puente es mío. Solo falta tomarlo.'][n%4]}`,4);hudUpdate();audio('start');canvas.focus({preventScroll:true});}
   function say(html,seconds=2.7){toastMessage=html;toastUntil=t+seconds;ui.toastText.innerHTML=html;ui.toast.hidden=false;}
-  function hudUpdate(){if(!game)return;ui.count.textContent=game.troops;ui.atk.textContent=game.attack.toFixed(1)+'×';const p=clamp(game.world/(game.length-14)*100,0,100);ui.prog.style.width=p.toFixed(1)+'%';ui.progress.setAttribute('aria-valuenow',Math.round(p));ui.guard.hidden=!game.heroGuard;const preview=nextGateForecast();ui.gate.hidden=!preview;if(preview){if(ui.gate.textContent!==preview.label)ui.gate.textContent=preview.label;ui.gate.dataset.best=preview.best;}else delete ui.gate.dataset.best;const threat=sentryDirective();ui.threat.hidden=!threat;if(threat&&ui.threat.textContent!==threat)ui.threat.textContent=threat;const boss=bossDirective();ui.boss.hidden=!boss;if(boss){if(ui.boss.textContent!==boss.label)ui.boss.textContent=boss.label;ui.boss.dataset.kind=boss.kind;}else delete ui.boss.dataset.kind;ui.toast.hidden=t>toastUntil;ui.mute.textContent=settings.muted?'♩':'♫';}
+  function hudUpdate(){if(!game)return;ui.count.textContent=game.troops;ui.atk.textContent=game.attack.toFixed(1)+'×';const p=clamp(game.world/(game.length-14)*100,0,100);ui.prog.style.width=p.toFixed(1)+'%';ui.progress.setAttribute('aria-valuenow',Math.round(p));ui.routePercent.textContent=Math.round(p)+'%';const inBoss=state==='boss';ui.bossBar.hidden=!inBoss;if(inBoss){const hp=Math.round(clamp(game.bossHp/game.bossHP,0,1)*100);ui.bossName.textContent=game.boss;ui.bossPercent.textContent=hp+'%';ui.bossFill.style.width=hp+'%';ui.bossTrack.setAttribute('aria-valuenow',hp);}ui.guard.hidden=!game.heroGuard;const preview=nextGateForecast();ui.gate.hidden=!preview;if(preview){if(ui.gate.textContent!==preview.label)ui.gate.textContent=preview.label;ui.gate.dataset.best=preview.best;}else delete ui.gate.dataset.best;const threat=sentryDirective();ui.threat.hidden=!threat;if(threat&&ui.threat.textContent!==threat)ui.threat.textContent=threat;const boss=bossDirective();ui.boss.hidden=!boss;if(boss){if(ui.boss.textContent!==boss.label)ui.boss.textContent=boss.label;ui.boss.dataset.kind=boss.kind;}else delete ui.boss.dataset.kind;ui.hud.dataset.alert=String(!!threat||boss?.kind==='danger');ui.toast.hidden=t>toastUntil;ui.mute.textContent=settings.muted?'♩':'♫';ui.mute.setAttribute('aria-pressed',String(settings.muted));}
   function audio(what){if(settings.muted)return;try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==='suspended')audioCtx.resume();const now=audioCtx.currentTime,o=audioCtx.createOscillator(),g=audioCtx.createGain(),v={tap:[380,.045,.026],start:[490,.18,.07],gate:[680,.16,.055],hurt:[110,.24,.08],boost:[960,.21,.07],hit:[165,.07,.024],win:[740,.48,.08],lose:[125,.5,.09]}[what]||[370,.1,.03];o.type=(what==='hurt'||what==='lose')?'sawtooth':'sine';o.frequency.setValueAtTime(v[0],now);o.frequency.exponentialRampToValueAtTime(what==='lose'?60:Math.max(70,v[0]*.65),now+v[1]);g.gain.setValueAtTime(.0001,now);g.gain.exponentialRampToValueAtTime(v[2],now+.012);g.gain.exponentialRampToValueAtTime(.0001,now+v[1]);o.connect(g);g.connect(audioCtx.destination);o.start(now);o.stop(now+v[1]+.015);}catch{}}
   ui.mute.addEventListener('click',()=>{settings.muted=!settings.muted;save(SETTINGS_KEY,settings);hudUpdate();if(!settings.muted)audio('tap');});
   ui.pause.addEventListener('click',()=>{if(state==='playing'||state==='boss')pauseMenu()});
