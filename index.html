@@ -283,12 +283,129 @@
   function textDraw(s,x,y,size,color='#f5fff2',align='center',weight=900){ctx.font=`${weight} ${size}px system-ui,-apple-system,sans-serif`;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillStyle=color;ctx.fillText(String(s),x,y)}
   const skyPal=()=>game?.theme||stageThemes[0];
   function projected(x,z,up=0){const dz=z-(game?.world||0),depth=1/(1+Math.max(-5,dz)*.042),horizon=H*.31,base=H*.86,scale=Math.min(W*.115,H*.145);return{x:W*.5+x*scale*depth,y:horizon+(base-horizon)*depth-up*(H*.13)*depth,p:depth,dz};}
-  function drawBackground(){const [top,mid,mountain]=skyPal();const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,top);sky.addColorStop(.55,mid);sky.addColorStop(.91,'#385d5e');sky.addColorStop(1,'#17333e');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
-    const sunX=W*.79+Math.sin(t*.018)*W*.03,sunY=H*.18,r=Math.min(W,H)*.09;const glow=ctx.createRadialGradient(sunX,sunY,5,sunX,sunY,r*3.8);glow.addColorStop(0,'#ffe9a98c');glow.addColorStop(.4,'#ffd0a72f');glow.addColorStop(1,'#ffdaa000');ctx.fillStyle=glow;ctx.fillRect(sunX-r*4,sunY-r*4,r*8,r*8);ctx.beginPath();ctx.arc(sunX,sunY,r,0,Math.PI*2);ctx.fillStyle='#ffdfaa';ctx.fill();
-    for(let i=0;i<6;i++){let cx=((i*317+t*(i%2?-.3:-.15))%(W+350)+W+350)%(W+350)-180,cy=H*(.09+(i%3)*.07);roundRect(cx,cy,90+i*15,13+i*4,30,'#e5f8e224');roundRect(cx+27,cy-8,57,16,30,'#e5f8e220')}
-    const y=H*.44;poly([[0,y+H*.1],[W*.09,y-14],[W*.16,y+28],[W*.26,y-65],[W*.34,y-9],[W*.42,y-25],[W*.55,y+45],[W*.64,y-50],[W*.73,y-8],[W*.86,y-80],[W,y+18],[W,H],[0,H]],mountain);
-    poly([[0,H*.61],[W*.14,H*.50],[W*.23,H*.61],[W*.34,H*.56],[W*.47,H*.72],[W*.60,H*.59],[W*.72,H*.64],[W*.87,H*.51],[W,H*.63],[W,H],[0,H]],'#25494ec0');
-    poly([[0,H*.8],[W*.22,H*.69],[W*.35,H*.9],[W*.66,H*.85],[W*.81,H*.70],[W,H*.81],[W,H],[0,H]],'#163d45b0');
+  // Backdrops are cached at the current resolution and stage. Nothing in
+  // these scenic layers changes the projected bridge or collision geometry.
+  const sceneryProfiles=[
+    ['estuary','#2d697b','#e2b47d','#496f70','#437a8299','#153b48'],
+    ['estuary','#355f73','#c9aa8b','#496d70','#527d7d99','#183b49'],
+    ['estuary','#526b91','#d7a3a2','#526b81','#647d9299','#20394d'],
+    ['canyon','#8c6371','#f5c27e','#a17060','#906d4f','#342c35'],
+    ['canyon','#586c80','#e9c398','#987d69','#766f65','#303d49'],
+    ['canyon','#4d5575','#d29782','#846c6e','#695e67','#29343f'],
+    ['industry','#6a4b64','#ee9274','#5c5369','#63515e','#242d3a'],
+    ['industry','#456578','#e6c19a','#45616b','#52767a','#1c3543'],
+    ['industry','#555971','#d7ac82','#626879','#626e73','#273a45'],
+    ['night','#192a49','#52617b','#33455b','#35475e','#122132'],
+    ['night','#14283b','#485e73','#2b4653','#344e5b','#101f2a'],
+    ['night','#251d3d','#735365','#453c5c','#45394c','#151a29']
+  ];
+  function sceneryProfile(n){return sceneryProfiles[clamp(Math.floor(n)-1,0,11)];}
+  let backdropCache=null,backdropKey='';
+  function paintScenery(c,n,w,h){
+    const [sector,top,mid,mountain]=sceneryProfile(n),night=sector==='night';
+    const rnd=rand(75391+n*313);
+    const polygon=(points,color)=>{
+      c.beginPath();c.moveTo(points[0][0]*w,points[0][1]*h);
+      for(const [x,y] of points.slice(1))c.lineTo(x*w,y*h);
+      c.closePath();c.fillStyle=color;c.fill();
+    };
+    const rect=(x,y,ww,hh,color)=>{c.fillStyle=color;c.fillRect(x*w,y*h,ww*w,hh*h);};
+    const sky=c.createLinearGradient(0,0,0,h);
+    sky.addColorStop(0,top);sky.addColorStop(.52,mid);sky.addColorStop(1,'#213d49');
+    c.fillStyle=sky;c.fillRect(0,0,w,h);
+    if(night){
+      for(let i=0;i<55;i++){
+        c.fillStyle=i%6===0?'#dcebf0b0':'#b3c9df55';
+        c.beginPath();c.arc(rnd()*w,rnd()*h*.31,i%6===0?1.2:.65,0,Math.PI*2);c.fill();
+      }
+    }
+    const sunX=w*.79,sunY=h*.18,r=Math.min(w,h)*(night?.052:.085);
+    const glow=c.createRadialGradient(sunX,sunY,1,sunX,sunY,r*3.5);
+    glow.addColorStop(0,night?'#b7d4ee55':'#ffe4ab99');
+    glow.addColorStop(1,night?'#b7d4ee00':'#ffe4ab00');
+    c.fillStyle=glow;c.fillRect(sunX-r*4,sunY-r*4,r*8,r*8);
+    c.beginPath();c.arc(sunX,sunY,r,0,Math.PI*2);c.fillStyle=night?'#c5d8e6':'#ffdfaa';c.fill();
+    // Atmospheric ridges leave the central horizon quiet behind the gates.
+    for(let layer=0;layer<3;layer++){
+      const points=[[0,1],[0,.43+layer*.09]];
+      for(let i=0;i<=12;i++)points.push([i/12,.38+layer*.10+rnd()*.12]);
+      points.push([1,1]);
+      polygon(points,[mountain,'#294a54c9','#193b49b0'][layer]);
+    }
+    if(sector==='estuary'){
+      // Island silhouettes, pine shoreline and a pair of distant watchtowers.
+      for(const side of [-1,1]){
+        const base=side<0?.12:.87;
+        for(let i=0;i<12;i++){
+          const x=base+(rnd()-.5)*.24,y=.52+rnd()*.09,size=.025+rnd()*.045;
+          polygon([[x-size*.22,y],[x,y-size],[x+size*.22,y]],'#244b50');
+        }
+        rect(base-.012,.39,.024,.17,'#334f55');
+        rect(base-.025,.39,.05,.024,'#536c69');
+        rect(base-.017,.425,.034,.012,'#e1ba7d');
+      }
+    }else if(sector==='canyon'){
+      // Layered sandstone faces, scree and horizontal geological strata.
+      for(const side of [-1,1]){
+        const flip=x=>side<0?x:1-x;
+        const cliff=(points,color)=>polygon(points.map(([x,y])=>[flip(x),y]),color);
+        cliff([[0,.19],[.11,.25],[.18,.36],[.25,.39],[.29,.53],[.22,.72],[0,.82]],'#6b514e');
+        cliff([[0,.27],[.10,.29],[.15,.42],[.22,.44],[.24,.57],[.12,.66],[0,.70]],'#ae8068');
+        cliff([[0,.43],[.16,.46],[.22,.55],[.13,.58],[0,.54]],'#c19a79');
+        cliff([[0,.57],[.13,.59],[.19,.66],[.12,.74],[0,.75]],'#765b58');
+        for(let i=0;i<5;i++){
+          const x=rnd()*.16,y=.32+i*.065;
+          cliff([[0,y],[x,y+.025],[x+.07,y+.018],[0,y+.016]],'#493b4050');
+        }
+      }
+    }else if(sector==='industry'){
+      // Factories and cranes, confined to the sides.
+      for(const side of [-1,1]){
+        const base=side<0?.045:.71;
+        for(let i=0;i<4;i++){
+          const x=base+i*.06,y=.43-rnd()*.10;
+          rect(x,y,.056,.60-y,'#263b46');
+          polygon([[x,y],[x+.028,y-.025],[x+.056,y]],'#384d55');
+          for(let j=0;j<3;j++)rect(x+.009+j*.014,y+.038,.006,.009,'#d7ad788c');
+        }
+        const x=base+.05;
+        rect(x,.22,.025,.30,'#35424c');rect(x-.004,.22,.033,.016,'#677275');
+        const crane=side<0?.23:.77;
+        rect(crane,.26,.012,.29,'#253744');
+        rect(crane-.10,.26,.20,.01,'#33444d');
+        polygon([[crane,.205],[crane-.10,.26],[crane+.10,.26]],'#37495399');
+        rect(crane+(side<0?.085:-.085),.27,.003,.11,'#273b45');
+      }
+    }else{
+      // Night fortifications and tiny lit windows. No bright beams cross lanes.
+      for(const side of [-1,1]){
+        const x=side<0?.025:.735;
+        rect(x,.36,.24,.25,'#253446');
+        for(let i=0;i<3;i++){
+          const xx=x+i*.083;
+          rect(xx,.29,.07,.29,'#182a3c');
+          for(let j=0;j<3;j++)rect(xx+j*.024,.274,.015,.025,'#22364a');
+          rect(xx+.027,.37,.012,.025,'#e9c17b');
+          rect(xx+.012,.45,.012,.017,'#9cc0d4');
+        }
+        rect(x,.51,.24,.025,'#435265');
+      }
+    }
+    // Subtle atmospheric haze behind gameplay, never over the foreground.
+    const haze=c.createLinearGradient(0,h*.32,0,h*.63);
+    haze.addColorStop(0,'#ffffff00');haze.addColorStop(.56,night?'#a9bad012':'#e9dfc52b');haze.addColorStop(1,'#ffffff00');
+    c.fillStyle=haze;c.fillRect(0,h*.32,w,h*.31);
+  }
+  function drawBackground(){
+    const n=game?.n||1,key=n+':'+W+':'+H+':'+DPR;
+    if(backdropKey!==key||!backdropCache){
+      const art=document.createElement('canvas');
+      art.width=Math.round(W*DPR);art.height=Math.round(H*DPR);
+      const c=art.getContext('2d');c.setTransform(DPR,0,0,DPR,0,0);
+      paintScenery(c,n,W,H);
+      backdropCache=art;backdropKey=key;
+    }
+    ctx.drawImage(backdropCache,0,0,W,H);
   }
   // World-anchored geometry: seams, plates and posts move past the camera,
   // rather than being regenerated at a fixed distance every frame.
@@ -304,17 +421,19 @@
       const a=projected(x,z,up),b=projected(x2,z2,up2);
       line(a.x,a.y,b.x,b.y,color,Math.max(.7,width*Math.max(a.p,b.p)));
     };
-    // Estuary and calm horizontal reflections, behind all bridge geometry.
+    // Each sector has its own terrain below the bridge, with a quiet
+    // foreground palette so hazards and the squad remain readable.
+    const [sector,,,,waterTop,waterBottom]=sceneryProfile(game.n);
     const water=ctx.createLinearGradient(0,H*.48,0,H);
-    water.addColorStop(0,'#527d7d99');water.addColorStop(1,'#0d3442');
+    water.addColorStop(0,waterTop);water.addColorStop(1,waterBottom);
     ctx.fillStyle=water;ctx.fillRect(0,H*.48,W,H*.52);
     for(let i=0;i<24;i++){
       const y=H*(.49+i*.021),p=(y/H-.47)/.53;
-      const shift=Math.sin(i*2.7+t*.42)*W*.035;
+      const shift=Math.sin(i*2.7+(visualReducedMotion||sector==='canyon'?0:t*.42))*W*.035;
       const length=W*(.025+p*.10);
       for(const side of [-1,1]){
         const x=W*(side<0?.12:.88)+shift+Math.sin(i*5.31)*W*.07;
-        line(x-length/2,y,x+length/2,y,i%3===0?'#d7c5a644':'#8ebbb62a',Math.max(.7,p*2));
+        line(x-length/2,y,x+length/2,y,sector==='canyon'?'#d6b38d25':i%3===0?'#d7c5a644':'#8ebbb62a',Math.max(.7,p*2));
       }
     }
     // Continuous deck, dark sidewalls and raised steel edge strips.

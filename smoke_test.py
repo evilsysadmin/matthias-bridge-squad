@@ -56,6 +56,23 @@ TEST_HTML = HTML.replace(
       mainMenu();
       return {kinds,changed,bounded,expired};
     };
+    window.__testSceneryArt__ = () => {
+      const signatures=[],sectors=[];
+      for(let n=1;n<=12;n++){
+        const art=document.createElement('canvas');
+        art.width=240;art.height=180;
+        paintScenery(art.getContext('2d'),n,240,180);
+        signatures.push(art.toDataURL());sectors.push(sceneryProfile(n)[0]);
+      }
+      start(1);drawBackground();
+      const first=backdropCache;drawBackground();
+      const reused=first===backdropCache;
+      start(4);drawBackground();
+      const replaced=first!==backdropCache;
+      const sized=backdropCache.width===Math.round(W*DPR)&&backdropCache.height===Math.round(H*DPR);
+      start(1);mainMenu();
+      return {unique:new Set(signatures).size,sectors,reused,replaced,sized};
+    };
     window.__testStart__ = n => start(n);
     window.__testStep__ = (seconds, x, tacticalBoss=false) => {
       if(x !== undefined){targetX=x;game.x=x;}
@@ -185,6 +202,10 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        scenery = page.evaluate('__testSceneryArt__()')
+        assert scenery['unique'] == 12, scenery
+        assert scenery['sectors'] == ['estuary']*3+['canyon']*3+['industry']*3+['night']*3, scenery
+        assert scenery['reused'] and scenery['replaced'] and scenery['sized'], scenery
         combat_art = page.evaluate('__testCombatArt__()')
         assert combat_art == {'kinds':['ring','smoke','spark'],
                               'changed':True,'bounded':True,'expired':True}, combat_art
