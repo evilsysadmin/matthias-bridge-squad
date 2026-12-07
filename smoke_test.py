@@ -73,6 +73,10 @@ TEST_HTML = HTML.replace(
       start(1);mainMenu();
       return {unique:new Set(signatures).size,sectors,reused,replaced,sized};
     };
+    window.__testHudBossArmor__ = () => {
+      start(1);state='boss';game.bossPhase=1;
+      game.bossHp=game.bossHP*.42;hudUpdate();
+    };
     window.__testStart__ = n => start(n);
     window.__testStep__ = (seconds, x, tacticalBoss=false) => {
       if(x !== undefined){targetX=x;game.x=x;}
@@ -202,6 +206,27 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        page.evaluate('__testStart__(1)')
+        assert page.locator('#hudBossBar').is_hidden()
+        assert page.locator('#routePercent').inner_text() == '0%'
+        assert page.locator('#muteBtn').get_attribute('aria-pressed') == 'false'
+        assert page.evaluate("""() => {
+            const hud=document.querySelector('#hud');
+            const top=hud.querySelector('.top').getBoundingClientRect();
+            const bottom=hud.querySelector('.bottom').getBoundingClientRect();
+            const pause=document.querySelector('#pauseBtn').getBoundingClientRect();
+            return top.left>=0 && top.right<=innerWidth &&
+                bottom.left>=0 && bottom.right<=innerWidth &&
+                pause.width>=44 && pause.height>=44 && bottom.top>top.bottom;
+        }""")
+        page.evaluate('__testHudBossArmor__()')
+        assert page.locator('#hudBossBar').is_visible()
+        assert page.locator('#hudBossPercent').inner_text() == '42%'
+        assert page.locator('.bossbar-track').get_attribute('aria-valuenow') == '42'
+        page.evaluate('__testStart__(1)')
+        assert page.locator('#hudBossBar').is_hidden()
+        page.keyboard.press('Escape')
+        page.locator('[data-action="menu"]').click()
         scenery = page.evaluate('__testSceneryArt__()')
         assert scenery['unique'] == 12, scenery
         assert scenery['sectors'] == ['estuary']*3+['canyon']*3+['industry']*3+['night']*3, scenery
