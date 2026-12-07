@@ -85,6 +85,26 @@ TEST_HTML = HTML.replace(
       game.hero=true;game.heroGuard=true;
       state='boss';hudUpdate();
     };
+    // Exercise cached sprite artwork without relying on the current camera.
+    window.__testPawnArt__ = () => {
+      const roles=['troop','commander','escort'];
+      const sprites=roles.map(role=>pawnSprite(role,1));
+      const signatures=sprites.map(sprite=>{
+        const pixels=sprite.getContext('2d').getImageData(0,0,sprite.width,sprite.height).data;
+        const colors=new Set();let opaque=0;
+        for(let i=0;i<pixels.length;i+=4){
+          if(pixels[i+3]===255){opaque++;colors.add(pixels.slice(i,i+3).join(','));}
+        }
+        return {opaque,colors:colors.size,signature:sprite.toDataURL()};
+      });
+      const cacheReuse=pawnSprite('troop',1)===sprites[0];
+      const motion=pawnSprite('troop',0).toDataURL()!==pawnSprite('troop',2).toDataURL();
+      for(const role of roles)for(let frame=0;frame<4;frame++)pawnSprite(role,frame);
+      return {unique:new Set(signatures.map(s=>s.signature)).size,
+              minOpaque:Math.min(...signatures.map(s=>s.opaque)),
+              minColors:Math.min(...signatures.map(s=>s.colors)),
+              cacheReuse,motion,cacheSize:pawnSprites.size};
+    };
     // The HUD is closure-private in production; expose a deterministic visual
     // fixture only in this in-memory test document.
     window.__testSetBossDirective__ = x => {
@@ -105,6 +125,9 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        art = page.evaluate('__testPawnArt__()')
+        assert art['unique'] == 3 and art['minOpaque'] > 1000 and art['minColors'] > 12, art
+        assert art['cacheReuse'] and art['motion'] and art['cacheSize'] == 12, art
         assert page.evaluate('__MBS_TEST__.getState()') == 'menu'
         page.locator('[data-action="levels"]').click()
         assert page.locator('button.level').count() == 12
