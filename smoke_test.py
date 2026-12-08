@@ -127,6 +127,36 @@ TEST_HTML = HTML.replace(
       mainMenu();
       return {enemyFire,noAim,cageFire,bossFire,rendered,pause,reset};
     };
+    window.__testRecruitmentArt__ = () => {
+      start(1);
+      const gate=game.groups[0],cage=game.objects.find(o=>o.type==='cage');
+      for(const o of [...game.groups,...game.objects])o.used=true;
+      gate.used=false;gate.left={op:'+',n:11};game.x=-1.65;targetX=game.x;
+      game.world=gate.z-.01;const before=game.troops;
+      update(.05);
+      const recruited=game.troops===before+11 && game.recruitment?.gained===11 &&
+        game.recruitment.source==='gate' && recruitmentProgress()===0;
+      const saved=game.recruitment;
+      noteRecruitment(game.troops,'gate');
+      const noFake=game.recruitment===saved;
+      game.elapsed+=.7;const expired=recruitmentProgress()===1;
+      game.troops=119;cage.used=false;cage.hp=0;game.world=cage.z-10;
+      game.x=cage.x;targetX=cage.x;
+      update(.05);
+      const rescue=game.troops===120 && game.hero && game.heroGuard &&
+        game.recruitment?.gained===1 && game.recruitment.source==='rescue' &&
+        cage.liberated && cage.releasedAt===game.elapsed;
+      const capped=game.recruitment.from===54 && game.recruitment.to===54;
+      const render=()=>{
+        ctx.fillStyle='#10232a';ctx.fillRect(0,0,W,H);drawCage(cage);
+        return canvas.toDataURL();
+      };
+      const opening=render();game.elapsed+=.9;const opened=render();
+      const different=opening!==opened;
+      start(1);const reset=game.recruitment===null;
+      mainMenu();
+      return {recruited,noFake,expired,rescue,capped,different,reset};
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -290,6 +320,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        recruitment = page.evaluate('__testRecruitmentArt__()')
+        assert all(recruitment.values()), recruitment
         fire = page.evaluate('__testLiveFire__()')
         assert all(fire.values()), fire
         arrival=page.evaluate('__testBossArrival__()')
