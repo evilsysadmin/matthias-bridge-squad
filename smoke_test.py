@@ -77,6 +77,9 @@ TEST_HTML = HTML.replace(
       start(1);state='boss';game.bossPhase=1;
       game.bossHp=game.bossHP*.42;hudUpdate();
     };
+    window.__testDebriefLoss__ = () => {
+      start(1);game.troops=0;game.hero=true;endMenu(false);
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -329,6 +332,10 @@ with sync_playwright() as p:
         assert page.evaluate('__MBS_TEST__.getState()') == 'won'
         assert page.evaluate('__MBS_TEST__.getProgress().unlocked') == 2
         assert page.evaluate('__MBS_TEST__.getProgress().stars[0]') == 3
+        assert page.locator('.debrief-award[data-earned="true"]').count() == 3
+        assert page.locator('.debrief-record').inner_text() == 'NUEVO RÉCORD'
+        assert page.locator('.debrief-stars .stars').get_attribute('aria-label') == '3 de 3 estrellas'
+        assert page.locator('.debrief-intel').is_visible()
         assert page.locator('#starAudit').get_attribute('data-met') == 'true'
         assert 'Estrella de supervivientes: ' in page.locator('#starAudit').inner_text()
         # A near miss needs an actionable delta, not an unexplained 2★.
@@ -336,6 +343,18 @@ with sync_playwright() as p:
         assert page.locator('#starAudit').get_attribute('data-met') == 'false'
         assert '15/18' in page.locator('#starAudit').inner_text()
         assert 'faltaron 3' in page.locator('#starAudit').inner_text()
+        assert page.locator('.debrief-award[data-earned="true"]').count() == 2
+        assert page.locator('.debrief-stars .stars').get_attribute('aria-label') == '2 de 3 estrellas'
+        saved = page.evaluate('__MBS_TEST__.getProgress()')
+        page.evaluate('__testDebriefLoss__()')
+        assert page.locator('.debrief-award[data-earned="true"]').count() == 0
+        assert page.locator('.debrief-stars .stars').get_attribute('aria-label') == '0 de 3 estrellas'
+        assert page.locator('.debrief-record').inner_text() == 'REAGRUPAMIENTO'
+        assert page.evaluate('__MBS_TEST__.getProgress()') == saved
+        assert page.evaluate("""() => {
+            const m=document.querySelector('#modal');
+            return m.scrollWidth<=m.clientWidth+1 && m.getBoundingClientRect().right<=innerWidth+1;
+        }""")
         # The record is persisted for replay motivation and must be visible
         # from the real level selector, not only on the immediately prior
         # victory panel.
