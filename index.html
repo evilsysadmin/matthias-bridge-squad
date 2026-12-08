@@ -262,7 +262,7 @@
     if(n>3){objects.push({type:'crate',z:length*.78,x:n%2?-1.62:1.62,used:false,bonus:0.35});}
     return {n,name:stageNames[n-1],boss:bossNames[n-1],length,bossHP:140+n*75+(n>=8?100:0),bossFire:2.7-n*.055,start:7+(n>=6?2:0),speed:10.5+(n>6?1.1:0),theme:stageThemes[n-1],groups,objects:objects.sort((a,b)=>a.z-b.z)};
   }
-  function makeGame(n){const data=levelData(n);return {...data,world:0,x:-1.65,tx:-1.65,troops:data.start,attack:1,hero:false,heroGuard:false,heroBlocks:0,bossHp:data.bossHP,bossClock:0,bossPhase:0,bossAim:0,bossBlast:0,bossIntroAt:null,fireTargets:[],score:0,kills:0,gates:0,elapsed:0,peak:data.start,shots:0,stageClear:false,message:'',gateChosen:[]};}
+  function makeGame(n){const data=levelData(n);return {...data,world:0,x:-1.65,tx:-1.65,troops:data.start,attack:1,hero:false,heroGuard:false,heroBlocks:0,bossHp:data.bossHP,bossClock:0,bossPhase:0,bossAim:0,bossBlast:0,bossIntroAt:null,fireTargets:[],recruitment:null,score:0,kills:0,gates:0,elapsed:0,peak:data.start,shots:0,stageClear:false,message:'',gateChosen:[]};}
   function survivorStarTarget(n){return Math.min(40,16+n*2);}
   function resize(){W=innerWidth;H=innerHeight;DPR=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);}
   addEventListener('resize',resize);resize();
@@ -420,10 +420,31 @@
     // Matthias saves his insults for serious tactical errors, not every scratch.
     if(why&&(lost>=6||lost>=before*.4)&&t>toastUntil)say(`<b>Matthias:</b> ${why}`,2.5);
   }
+  // Cosmetic reinforcement cue: actual troops join immediately in the
+  // simulation. Only the newest visible ranks animate, not extra units.
+  function noteRecruitment(before,source){
+    const gained=game.troops-before;
+    if(gained<=0)return;
+    game.recruitment={at:game.elapsed,from:Math.min(54,before),to:Math.min(54,game.troops),gained,source};
+  }
+  function recruitmentProgress(){
+    if(!game?.recruitment)return 1;
+    return clamp((game.elapsed-game.recruitment.at)/.65,0,1);
+  }
+  function drawRecruitmentCue(){
+    if(!game.recruitment||!['playing','boss'].includes(state))return;
+    const age=recruitmentProgress();if(age>=1)return;
+    const p=projected(game.x,game.world+4.0),s=25*p.p;
+    ctx.save();ctx.globalAlpha=(1-age)*.8;
+    ctx.strokeStyle='#c8f89d';ctx.lineWidth=Math.max(1,2.4*p.p);
+    const r=s*(visualReducedMotion?2.2:1.6+age*1.6);
+    ctx.beginPath();ctx.ellipse(p.x,p.y,r,r*.35,0,0,Math.PI*2);ctx.stroke();
+    ctx.restore();
+  }
   function applyGate(op){game.troops=gateOutcome(game.troops,op);game.peak=Math.max(game.peak,game.troops)}
   function update(dt){if(!game||!(state==='playing'||state==='boss'))return;game.fireTargets=[];game.elapsed+=dt;let movement=0;if(keys.has('a')||keys.has('arrowleft'))movement-=1;if(keys.has('d')||keys.has('arrowright'))movement+=1;if(movement){targetX=clamp(targetX+movement*7.8*dt,-3.23,3.23);}game.x=lerp(game.x,targetX,1-Math.exp(-11*dt));
     if(state==='playing'){const was=game.world;game.world=Math.min(game.world+game.speed*dt,game.length-14);
-      for(const gate of game.groups){if(!gate.used&&game.world>=gate.z){gate.used=true;const side=game.x<0?'left':'right',chosen=gate[side];const before=game.troops;applyGate(chosen);game.gates++;game.gateChosen.push(side);game.score+=Math.max(0,game.troops-before)*13;const missed=gateOutcome(before,gate[side==='left'?'right':'left'])-game.troops;floatText(game.x,gate.z,`${chosen.op}${chosen.n}  → ${game.troops}`,chosen.op==='−'||chosen.op==='÷'?'#ff9d9e':'#dffc92');burst(game.x,gate.z,chosen.op==='−'||chosen.op==='÷'?'#ff888e':'#bdfd9e',19);audio('gate');if(chosen.op==='−'||chosen.op==='÷')say('<b>Matthias:</b> ¡Esa puerta era una trampa, pedazo de alcornoque!',2.7);
+      for(const gate of game.groups){if(!gate.used&&game.world>=gate.z){gate.used=true;const side=game.x<0?'left':'right',chosen=gate[side];const before=game.troops;applyGate(chosen);noteRecruitment(before,'gate');game.gates++;game.gateChosen.push(side);game.score+=Math.max(0,game.troops-before)*13;const missed=gateOutcome(before,gate[side==='left'?'right':'left'])-game.troops;floatText(game.x,gate.z,`${chosen.op}${chosen.n}  → ${game.troops}`,chosen.op==='−'||chosen.op==='÷'?'#ff9d9e':'#dffc92');burst(game.x,gate.z,chosen.op==='−'||chosen.op==='÷'?'#ff888e':'#bdfd9e',19);audio('gate');if(chosen.op==='−'||chosen.op==='÷')say('<b>Matthias:</b> ¡Esa puerta era una trampa, pedazo de alcornoque!',2.7);
         else if(missed>=10)say(`<b>Matthias:</b> Has dejado ${missed} soldados en la otra puerta. ¿Trabajas para el enemigo?`,3.5);
         else if(missed<=-12&&game.gates>1&&t>toastUntil)say('<b>Matthias:</b> Buena elección. Hasta un recluta tiene sus momentos.',3);
         else if(game.gates===1&&t>toastUntil)say('<b>Matthias:</b> Más soldados. Más problemas para el enemigo.',2.6);}}
@@ -453,7 +474,7 @@
           }
         }else if(o.type==='cage'){
           if(dz<27&&dz>1&&Math.abs(o.x-game.x)<1.9){o.hp-=dt*game.troops*game.attack*.95;game.shots+=dt*10;game.fireTargets.push({x:o.x,z:o.z,kind:'cage'});if(Math.random()<dt*10)burst(o.x,o.z,'#e7fdbc',2)}
-          if(o.hp<=0&&!o.liberated){o.used=true;o.liberated=true;game.hero=true;game.heroGuard=true;game.troops=Math.min(MAX_TROOPS,game.troops+o.reinforcements);game.attack=+(game.attack+.25).toFixed(2);game.peak=Math.max(game.peak,game.troops);game.score+=500;floatText(o.x,o.z,'¡HÉROE LIBRE! +'+o.reinforcements,'#eafa8a');burst(o.x,o.z,'#d5ff8e',27);say('<b>Matthias:</b> ¡Héroe rescatado! Interceptará un disparo enemigo. Una sola vez, zopencos.',3.4);audio('boost');}
+          if(o.hp<=0&&!o.liberated){const before=game.troops;o.used=true;o.liberated=true;o.releasedAt=game.elapsed;game.hero=true;game.heroGuard=true;game.troops=Math.min(MAX_TROOPS,game.troops+o.reinforcements);noteRecruitment(before,'rescue');game.attack=+(game.attack+.25).toFixed(2);game.peak=Math.max(game.peak,game.troops);game.score+=500;floatText(o.x,o.z,'¡HÉROE LIBRE! +'+(game.troops-before),'#eafa8a');burst(o.x,o.z,'#d5ff8e',27);say('<b>Matthias:</b> ¡Héroe rescatado! Interceptará un disparo enemigo. Una sola vez, zopencos.',3.4);audio('boost');}
           else if(dz<.8&&!o.used){o.used=true;say('<b>Matthias:</b> Hemos dejado atrás al prisionero. Brillante.',2.7);}
         }
       }
@@ -724,7 +745,41 @@
   }
   function drawHazard(o){const q=projected(o.x,o.z),s=40*q.p;if(q.dz< -1||q.dz>130)return;ctx.save();ctx.translate(q.x,q.y);ctx.globalAlpha=o.used?.25:1;ctx.fillStyle='#34272266';ctx.beginPath();ctx.ellipse(0,5*q.p,s*.65,s*.25,0,0,7);ctx.fill();if(o.variant==='spikes'){for(let i=-1;i<=1;i++){poly([[i*s*.34-s*.2,0],[i*s*.34,-s*.95],[i*s*.34+s*.22,0]],'#d8dad2','#4d6670');}}else{roundRect(-s*.43,-s*1.04,s*.86,s*.97,5*q.p,'#a7493c');roundRect(-s*.46,-s*.97,s*.92,8*q.p,2,'#e89d6e');roundRect(-s*.46,-s*.37,s*.92,8*q.p,2,'#e89d6e');textDraw('!',0,-s*.62,Math.max(7,s*.48),'#fff0ad')}ctx.restore();}
   function drawCrate(o){const q=projected(o.x,o.z),s=52*q.p;if(q.dz< -1||q.dz>130)return;ctx.save();ctx.globalAlpha=o.used?.22:1;ctx.translate(q.x,q.y);ctx.rotate(Math.sin(t*2.5+o.z)*.04);roundRect(-s*.5,-s*.88,s,s*.88,5*q.p,'#f3bf66');roundRect(-s*.5,-s*.88,s,s*.18,3*q.p,'#ffe0a0');roundRect(-s*.4,-s*.66,s*.8,s*.44,3*q.p,'#94613d');textDraw('ATK',0,-s*.44,Math.max(7,s*.34),'#ffeda0');line(-s*.5,-s*.08,s*.5,-s*.08,'#d4864a',4*q.p);ctx.restore();}
-  function drawCage(o){const q=projected(o.x,o.z),s=65*q.p;if(q.dz< -1||q.dz>130)return;ctx.save();ctx.translate(q.x,q.y);ctx.globalAlpha=o.used?.17:1;const bob=Math.sin(t*2)*2*q.p;roundRect(-s*.56,-s*1.35+bob,s*1.12,s*1.38,4*q.p,'#394850');roundRect(-s*.46,-s*1.19+bob,s*.92,s*1.07,3*q.p,'#b6eacb24');textDraw('♟',0,-s*.64+bob,Math.max(12,s*.62),'#effba1');for(let i=-2;i<=2;i++)line(i*s*.20,-s*1.32+bob,i*s*.20,-s*.02+bob,'#9ec1bd',Math.max(1,s*.055));line(-s*.56,-s*1.33+bob,s*.56,-s*1.33+bob,'#d8d6af',Math.max(2,s*.09));if(o.hp>0)healthBar(0,-s*1.6,s,8*q.p,o.hp/o.maxHp,'#d4f795');ctx.restore();}
+  function drawCage(o){
+    const q=projected(o.x,o.z),s=65*q.p;if(q.dz< -1||q.dz>130)return;
+    ctx.save();ctx.translate(q.x,q.y);
+    const released=o.liberated&&Number.isFinite(o.releasedAt);
+    const age=released?clamp((game.elapsed-o.releasedAt)/.8,0,1):0;
+    ctx.globalAlpha=o.used?(released?.17+.83*(1-age):.17):1;
+    const bob=visualReducedMotion?0:Math.sin(t*2)*2*q.p;
+    // Reinforced cage and a real open-door state once rescued.
+    roundRect(-s*.60,-s*1.40+bob,s*1.20,s*1.43,4*q.p,'#283943');
+    roundRect(-s*.48,-s*1.23+bob,s*.96,s*1.17,3*q.p,'#9ccfba30');
+    if(!o.liberated)textDraw('♟',0,-s*.64+bob,Math.max(12,s*.62),'#effba1');
+    const door=released?(visualReducedMotion?1:Math.min(1,age*2.7)):0;
+    for(let i=-2;i<=2;i++){
+      const left=i<0?-1:1,spread=door*left*s*.36;
+      const x=i*s*.20+spread;
+      line(x,-s*1.32+bob+door*s*.10,x+left*door*s*.14,-s*.02+bob,'#9ec1bd',Math.max(1,s*.055));
+    }
+    line(-s*.60,-s*1.37+bob,s*.60,-s*1.37+bob,'#d8d6af',Math.max(2,s*.10));
+    line(-s*.60,bob,s*.60,bob,'#a5b6ab',Math.max(2,s*.08));
+    if(!o.liberated&&o.hp>0){
+      const ratio=clamp(o.hp/o.maxHp,0,1);
+      const lockColor=ratio<.35?'#ffad79':'#d6ed9c';
+      roundRect(-s*.10,-s*.72+bob,s*.20,s*.23,2*q.p,lockColor);
+      if(ratio<.65){
+        line(-s*.14,-s*.82+bob,s*.02,-s*.66+bob,'#f3d09a',Math.max(1,s*.028));
+        line(s*.02,-s*.66+bob,-s*.05,-s*.53+bob,'#f3d09a',Math.max(1,s*.028));
+      }
+      healthBar(0,-s*1.6,s,8*q.p,ratio,'#d4f795');
+    }
+    if(released&&age<1){
+      ctx.globalAlpha=(1-age)*.9;
+      textDraw('ABIERTO',0,-s*1.65,Math.max(9,s*.21),'#e2ffad');
+    }
+    ctx.restore();
+  }
   function healthBar(x,y,width,height,ratio,color){roundRect(x-width/2,y,width,height,Math.max(1,height/2),'#081c24dc');roundRect(x-width/2+2,y+2,Math.max(0,(width-4)*clamp(ratio,0,1)),Math.max(0,height-4),Math.max(1,height/2),color);}
   function drawEnemy(o){const q=projected(o.x,o.z);if(q.dz< -1||q.dz>130)return;const s=46*q.p;ctx.save();ctx.translate(q.x,q.y);ctx.globalAlpha=o.used?.15:1;ctx.fillStyle='#0005';ctx.beginPath();ctx.ellipse(0,3*q.p,s*.6,s*.22,0,0,7);ctx.fill();roundRect(-s*.36,-s*1.25,s*.72,s*.72,4*q.p,'#a94755');roundRect(-s*.28,-s*1.71,s*.56,s*.53,s*.24,'#d77977');roundRect(-s*.3,-s*1.7,s*.6,s*.17,2,'#7d2f3b');roundRect(s*.2,-s*.9,s*.42,s*.12,1,'#384e52');textDraw('⚡',0,-s*.93,Math.max(7,s*.3),'#ffe49b');healthBar(0,-s*1.93,s*1.3,8*q.p,o.hp/o.maxHp,'#ff8e8b');ctx.restore();
     // Telegraph from the sentry to a FIXED spot on the player's lane.
@@ -986,9 +1041,9 @@
     ctx.restore();
   }
   function drawSquad(){if(!game)return;const count=Math.min(54,game.troops),cols=7;if(game.bossPhase===2){const aim=projected(game.bossAim,game.world+4),aw=Math.max(8,Math.min(W*.115,H*.145)*1.25);ctx.save();ctx.globalAlpha=.65+.2*Math.sin(t*20);poly([[aim.x-aw,aim.y+12],[aim.x+aw,aim.y+12],[aim.x+aw*.65,aim.y-120],[aim.x-aw*.65,aim.y-120]],'#ff53515a','#ff8988');textDraw('⚠ ARTILLERÍA',aim.x,aim.y-126,Math.max(9,Math.min(W/65,15)),'#ffdad3');ctx.restore();}else if(game.bossPhase===3&&game.bossBlast>0){const aim=projected(game.bossAim,game.world+4);ctx.beginPath();ctx.arc(aim.x,aim.y,70*(game.bossBlast/.5),0,Math.PI*2);ctx.fillStyle='#ffba6270';ctx.fill();}
-    drawSquadTracers(count);
+    drawRecruitmentCue();drawSquadTracers(count);
     // Draw rear ranks first, leader last: keeps the hero readable.
-    for(let i=count-1;i>=0;i--){const row=Math.floor(i/cols),col=i%cols,entries=Math.min(cols,count-row*cols),offset=col-(entries-1)/2,x=clamp(game.x+offset*.43,-3.5,3.5),z=game.world+3.8-row*.59;drawSoldier(x,z,i)}
+    for(let i=count-1;i>=0;i--){const row=Math.floor(i/cols),col=i%cols,entries=Math.min(cols,count-row*cols),offset=col-(entries-1)/2,x=clamp(game.x+offset*.43,-3.5,3.5),z=game.world+3.8-row*.59;const fresh=game.recruitment&&i>=game.recruitment.from&&i<game.recruitment.to;const age=recruitmentProgress();const entry=fresh&&!visualReducedMotion?(1-age)*(1-age)*1.25:0;drawSoldier(x,z-entry,i)}
     if(game.hero){
       // Visible escort keeps the rescue reward legible even after its shield expires.
       const escortX=clamp(game.x-.86,-3.12,3.12),escortZ=game.world+5.0;
