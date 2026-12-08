@@ -244,6 +244,21 @@ TEST_HTML = HTML.replace(
       mainMenu();const menu=ui.deployment.hidden;
       return {initial,live,priority,expired,noReplay,retry,menu};
     };
+    window.__testMatthiasPortrait__ = () => {
+      const distinct=new Set(Object.keys(matthiasFaces).map(matthiasArt)).size===4;
+      start(1);
+      const neutral=ui.toastPortrait.dataset.mood==='neutral';
+      say('test',1,'alert');
+      const alert=ui.toastPortrait.dataset.mood==='alert'&&!!ui.toastPortrait.querySelector('svg');
+      const node=ui.toastPortrait.firstElementChild;
+      say('test again',1,'alert');
+      const reused=ui.toastPortrait.firstElementChild===node;
+      say('test',1,'stern');const stern=ui.toastPortrait.dataset.mood==='stern';
+      start(1);const reset=ui.toastPortrait.dataset.mood==='neutral';
+      endMenu(false);const loss=ui.modal.querySelector('.debrief-quote .matthias-portrait').dataset.mood==='stern';
+      mainMenu();const hq=!!ui.modal.querySelector('.hq-commander .matthias-portrait svg');
+      return {distinct,neutral,alert,reused,stern,reset,loss,hq};
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -421,6 +436,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        portrait = page.evaluate('__testMatthiasPortrait__()')
+        assert all(portrait.values()), portrait
         deployment = page.evaluate('__testDeployment__()')
         assert all(deployment.values()), deployment
         depth = page.evaluate('__testBridgeDepth__()')
