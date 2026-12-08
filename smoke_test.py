@@ -327,6 +327,32 @@ TEST_HTML = HTML.replace(
       const changed=node.textContent==='13'&&node.getAttribute('aria-valuenow')==='13';
       mainMenu();return {order,live,reused,ranges,cadence,stable,changed};
     };
+    window.__testBridgeCache__ = () => {
+      start(1);
+      const profile=sceneryProfile(game.n);
+      const water=bridgeWaterStrip(profile[4],profile[5]);
+      const waterReused=water===bridgeWaterStrip(profile[4],profile[5])&&water.width===1;
+      const differentWater=water!==bridgeWaterStrip('#112233','#334455');
+      bridgePreviousKey='';bridgeDeckKey='';bridgeDeckCache=null;
+      game.world=0;drawBackground();drawBridge();
+      const movingDirect=bridgeDeckCache===null;
+      const direct=Array.from(ctx.getImageData(Math.floor(W*.53*DPR),Math.floor(H*.79*DPR),1,1).data).join(',');
+      drawBackground();drawBridge();
+      const cached=bridgeDeckCache;
+      const cachedPixel=Array.from(ctx.getImageData(Math.floor(W*.53*DPR),Math.floor(H*.79*DPR),1,1).data).join(',');
+      drawBackground();drawBridge();
+      const reused=!!cached&&bridgeDeckCache===cached;
+      const sameDeck=direct===cachedPixel;
+      game.world=3;drawBackground();drawBridge();
+      const noMovingAllocation=bridgeDeckCache===cached;
+      drawBackground();drawBridge();
+      const rebuilt=bridgeDeckCache!==cached&&bridgeDeckKey===bridgeGeometryKey(3,profile[0]);
+      const resizedKey=bridgeGeometryKey(3,profile[0]);
+      const oldW=W;W+=1;const resizeInvalidates=bridgeGeometryKey(3,profile[0])!==resizedKey;W=oldW;
+      const sectorInvalidates=bridgeGeometryKey(3,'night')!==resizedKey;
+      const stable=game.world===3&&game.elapsed===0;
+      mainMenu();return {waterReused,differentWater,movingDirect,reused,sameDeck,noMovingAllocation,rebuilt,resizeInvalidates,sectorInvalidates,stable};
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -504,6 +530,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        bridge_cache = page.evaluate('__testBridgeCache__()')
+        assert all(bridge_cache.values()), bridge_cache
         render_budget = page.evaluate('__testRenderBudget__()')
         assert all(render_budget.values()), render_budget
         atmosphere = page.evaluate('__testAtmosphere__()')
