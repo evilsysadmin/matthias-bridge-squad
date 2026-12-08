@@ -377,6 +377,29 @@ TEST_HTML = HTML.replace(
       const reset=!perfEnabled&&perfFrame.count===0&&perfDraw.count===0;
       return {percentiles,bounded,invalidIgnored,disabled,displayed,modeReset,authHidden,hidden,reset};
     };
+    window.__testAdaptiveQuality__ = () => {
+      let q={level:2,bad:0,good:0};
+      const step=(mean,ratio)=>q=qualityDecision(q.level,q.bad,q.good,mean,ratio);
+      step(32,.6);step(32,.6);const slowDown=q.level===2;
+      step(32,.6);const reduced=q.level===1;
+      for(let i=0;i<3;i++)step(32,.6);const floor=q.level===0;
+      for(let i=0;i<7;i++)step(16,.01);const conservative=q.level===0;
+      step(16,.01);const recovered=q.level===1;
+      step(32,.6);step(20,.10);step(32,.6);const hysteresis=q.level===1&&q.bad===1;
+      const previous=settings.graphics;
+      try{
+        setGraphicsMode('high');const high=qualityBudget().name==='Alta';
+        setGraphicsMode('low');const low=qualityBudget().name==='Ligera';
+        setGraphicsMode('auto');start(1);
+        for(let ms=0;ms<=3300;ms+=33)sampleQuality(ms);
+        const auto=adaptiveLevel===1;
+        sampleQuality(10000);const gap=qualityBad===0&&qualityGood===0&&qualityWindow.count===0;
+        state='paused';sampleQuality(10033);const pause=qualityLast===null;
+        const world=game.world,troops=game.troops;
+        drawWorld(0);const stable=game.world===world&&game.troops===troops;
+        return {slowDown,reduced,floor,conservative,recovered,hysteresis,high,low,auto,gap,pause,stable};
+      }finally{setGraphicsMode(previous);mainMenu();}
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -554,6 +577,13 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        quality = page.evaluate('__testAdaptiveQuality__()')
+        assert all(quality.values()), quality
+        page.locator('.audio-settings summary').click()
+        page.locator('[data-graphics]').select_option('low')
+        assert page.locator('[data-graphics]').input_value() == 'low'
+        page.locator('[data-graphics]').select_option('auto')
+        page.locator('.audio-settings summary').click()
         diagnostics = page.evaluate('__testFrameDiagnostics__()')
         assert all(diagnostics.values()), diagnostics
         assert page.locator('#perfPanel').is_hidden()
