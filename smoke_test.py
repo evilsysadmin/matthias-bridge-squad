@@ -285,6 +285,22 @@ TEST_HTML = HTML.replace(
         mainMenu();
       }
     };
+    window.__testAtmosphere__ = () => {
+      const sectors=Object.keys(atmosphereProfiles);
+      const distinct=new Set(sectors.map(s=>JSON.stringify(atmosphereLayout(s,0,false,false)))).size===4;
+      const moving=sectors.every(s=>JSON.stringify(atmosphereLayout(s,0,false,false))!==JSON.stringify(atmosphereLayout(s,10,false,false)));
+      const reduced=sectors.every(s=>JSON.stringify(atmosphereLayout(s,0,false,true))===JSON.stringify(atmosphereLayout(s,10,false,true)));
+      const bounded=sectors.every(s=>atmosphereLayout(s,0,true,false).length<=8&&atmosphereLayout(s,0,false,false).length<=12);
+      const cached=sectors.every(s=>atmosphereSprite(s)===atmosphereSprite(s));
+      start(7);drawBackground();
+      const before=canvas.toDataURL(),world=game.world;
+      const pixel=Array.from(ctx.getImageData(Math.floor(W*.5*DPR),Math.floor(H*.2*DPR),1,1).data).join(',');
+      drawAtmosphere();
+      const visible=before!==canvas.toDataURL();
+      const clear=pixel===Array.from(ctx.getImageData(Math.floor(W*.5*DPR),Math.floor(H*.2*DPR),1,1).data).join(',');
+      const stable=game.world===world&&game.elapsed===0;
+      mainMenu();return {distinct,moving,reduced,bounded,cached,visible,clear,stable};
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -462,6 +478,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        atmosphere = page.evaluate('__testAtmosphere__()')
+        assert all(atmosphere.values()), atmosphere
         wreck = page.evaluate('__testBossWreck__()')
         assert all(wreck.values()), wreck
         portrait = page.evaluate('__testMatthiasPortrait__()')
