@@ -161,6 +161,10 @@
     .debrief-quote p{flex:1;min-width:0;margin:0}
     .hud .toast .matthias-portrait{width:38px;height:38px}
     @media(max-width:600px){.hq-commander .matthias-portrait{width:44px;height:44px}.hud .toast .matthias-portrait{width:34px;height:34px}}
+    .wreck-preview{position:relative;overflow:hidden;border:1px solid #c5a47565;border-radius:8px;margin:0 0 10px;background:#10252d;height:88px}
+    .wreck-preview canvas{display:block;width:100%;height:100%;object-fit:contain}
+    .wreck-preview span{position:absolute;bottom:5px;left:8px;color:#ffdfab;font-size:9px;letter-spacing:.09em;font-weight:900;text-shadow:0 1px 5px #000}
+    @media(max-width:600px){.wreck-preview{height:64px}}
   </style>
 </head>
 <body>
@@ -290,7 +294,7 @@
     if(n>3){objects.push({type:'crate',z:length*.78,x:n%2?-1.62:1.62,used:false,bonus:0.35});}
     return {n,name:stageNames[n-1],boss:bossNames[n-1],length,bossHP:140+n*75+(n>=8?100:0),bossFire:2.7-n*.055,start:7+(n>=6?2:0),speed:10.5+(n>6?1.1:0),theme:stageThemes[n-1],groups,objects:objects.sort((a,b)=>a.z-b.z)};
   }
-  function makeGame(n){const data=levelData(n);return {...data,world:0,x:-1.65,tx:-1.65,troops:data.start,attack:1,hero:false,heroGuard:false,heroBlocks:0,bossHp:data.bossHP,bossClock:0,bossPhase:0,bossAim:0,bossBlast:0,bossIntroAt:null,fireTargets:[],nextFireSoundAt:0,recruitment:null,deployment:false,score:0,kills:0,gates:0,elapsed:0,peak:data.start,shots:0,stageClear:false,message:'',gateChosen:[]};}
+  function makeGame(n){const data=levelData(n);return {...data,world:0,x:-1.65,tx:-1.65,troops:data.start,attack:1,hero:false,heroGuard:false,heroBlocks:0,bossHp:data.bossHP,bossClock:0,bossPhase:0,bossAim:0,bossBlast:0,bossIntroAt:null,bossDestroyedAt:null,bossPreviewDone:false,fireTargets:[],nextFireSoundAt:0,recruitment:null,deployment:false,score:0,kills:0,gates:0,elapsed:0,peak:data.start,shots:0,stageClear:false,message:'',gateChosen:[]};}
   function survivorStarTarget(n){return Math.min(40,16+n*2);}
   function resize(){W=innerWidth;H=innerHeight;DPR=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);}
   addEventListener('resize',resize);resize();
@@ -422,6 +426,7 @@
     const verdict=won?(stars===3?'Héroe rescatado, tropas en pie y puente tomado. Casi pareces competente.':game.hero?'Has salvado al héroe. Ahora aprende a conservar a los demás.':'El jefe cayó, pero abandonaste al prisionero. Qué gran generosidad.'):'El enemigo ha hecho salchichas con tu escuadrón. Exijo nuevos reclutas.';
     const duration=Math.floor(report.seconds/60)+':'+String(report.seconds%60).padStart(2,'0');
     showScreen(`<div class="debrief-report"><div class="debrief-header"><div class="debrief-emblem" aria-hidden="true">${won?'⚑':'×'}</div><div><p class="eyebrow">INFORME DE COMBATE · ${won?'VICTORIA':'DERROTA'}</p><h2>${won?'El puente es nuestro.':'Hasta el último peón.'}</h2><span class="mission-tag">OPERACIÓN ${missionNumber(n)} · ${stageNames[n-1]}</span></div></div>
+      ${won&&game.bossDestroyedAt!==null?'<div class="wreck-preview"><canvas id="wreckPreview" width="320" height="120" aria-hidden="true"></canvas><span>BLINDADO NEUTRALIZADO</span></div>':''}
       <div class="debrief-stars"><div class="stars" aria-label="${stars} de 3 estrellas">${'★'.repeat(stars)+'☆'.repeat(3-stars)}</div><span class="debrief-record">${report.record?'NUEVO RÉCORD':won?'OPERACIÓN COMPLETADA':'REAGRUPAMIENTO'}</span></div>
       <div class="debrief-awards">${awards}</div>
       <div class="rows"><div class="metric"><b>${game.troops}</b><span>Supervivientes</span></div><div class="metric"><b>${game.attack.toFixed(2)}×</b><span>Ataque</span></div><div class="metric"><b>${won?points.toLocaleString('es-ES'):'—'}</b><span>Puntos</span></div></div>
@@ -716,7 +721,7 @@
       game.bossHp-=dt*game.troops*game.attack*.50*aim;
       game.shots+=dt*15*aim;if(aim>0)game.fireTargets.push({x:0,z:game.length,kind:'boss'});
       if(aim>.01&&Math.random()<dt*12*aim)burst((Math.random()-.5)*1.5,game.length,'#ffd484',3);
-      if(game.bossHp<=0){game.bossHp=0;game.score+=1500+game.n*180;endMenu(true);audio('win');blast(0,game.length,'#ffdd86',70);return}
+      if(game.bossHp<=0){game.bossHp=0;game.bossDestroyedAt=t;game.score+=1500+game.n*180;endMenu(true);audio('win');blast(0,game.length,'#ffdd86',70);return}
       game.bossClock+=dt;
       if(game.bossPhase===1&&game.bossClock>=game.bossFire-1.0){game.bossPhase=2;game.bossAim=game.x;game.bossClock=0;}
       else if(game.bossPhase===2&&game.bossClock>=1.0){game.bossPhase=3;game.bossClock=0;game.bossBlast=.5;if(Math.abs(game.x-game.bossAim)<1.25){casualty(3+Math.ceil(game.n*.55),'¡Esquivando bombas con los pies, incompetentes!',true);if(state==='lost')return;}else{game.score+=75;floatText(game.x,game.world+5,'ESQUIVADO','#b5ffb7');if(game.n>=3&&t>toastUntil)say('<b>Matthias:</b> ¡Bien esquivado! Quizá merezcas conservar tus extremidades.',3,'pleased');}blast(game.bossAim,game.world+5,'#ff9c76',18)}
@@ -1246,8 +1251,48 @@
       }
     }
   }
+  function bossWreckProgress(){
+    return game?.bossDestroyedAt==null?null:clamp((t-game.bossDestroyedAt)/1.35,0,1);
+  }
+  function paintBossWreck(s,n,age){
+    const collapse=visualReducedMotion?1:Math.min(1,age*2.7);
+    ctx.save();ctx.translate(0,s*.14*collapse);ctx.rotate(-.07*collapse);
+    ctx.scale(1,1-.21*collapse);paintBoss(s,0,n,false);paintBossDamage(s,n,0,age);
+    ctx.globalAlpha=.35+.26*collapse;
+    poly([[-s*.58,-s*1.1],[s*.52,-s*1.12],[s*.61,-s*.44],[-s*.55,-s*.40]],'#17272c');
+    ctx.restore();
+    // Dislodged armor, two localized bursts, then persistent wreck debris.
+    for(let i=0;i<5;i++){
+      const side=i%2?1:-1,x=side*s*(.42+.13*i+.16*collapse),y=-s*(.12+.05*(i%3));
+      ctx.save();ctx.translate(x,y);ctx.rotate(side*(.20+i*.19));
+      roundRect(-s*.10,-s*.035,s*.20,s*.07,s*.018,i%2?'#8a806e':'#33444a');ctx.restore();
+    }
+    if(!visualReducedMotion){
+      for(const [delay,x,y] of [[0,-.32,-.90],[.24,.35,-.65],[.46,0,-.38]]){
+        const p=(age-delay)/.30;if(p<0||p>=1)continue;
+        const r=s*(.10+p*.35);ctx.save();ctx.globalAlpha=(1-p)*.70;
+        ctx.fillStyle='#ffae62';ctx.beginPath();ctx.arc(s*x,s*y,r,0,Math.PI*2);ctx.fill();
+        ctx.globalAlpha=(1-p)*.85;ctx.fillStyle='#ffe9a8';ctx.beginPath();ctx.arc(s*x,s*y,r*.37,0,Math.PI*2);ctx.fill();ctx.restore();
+      }
+    }
+  }
+  function updateWreckPreview(){
+    const age=bossWreckProgress();
+    if(state!=='won'||age===null||game.bossPreviewDone)return;
+    const target=$('#wreckPreview');if(!target)return;
+    const q=projected(0,game.length),s=175*q.p;
+    const left=Math.max(0,q.x-s*1.55),top=Math.max(0,q.y-s*1.9);
+    const right=Math.min(W,q.x+s*1.55),bottom=Math.min(H,q.y+s*.20);
+    if(right<=left||bottom<=top)return;
+    const g=target.getContext('2d'),w=right-left,h=bottom-top;
+    const scale=Math.min(target.width/w,target.height/h);
+    g.fillStyle='#10252d';g.fillRect(0,0,target.width,target.height);
+    g.drawImage(canvas,left*DPR,top*DPR,w*DPR,h*DPR,(target.width-w*scale)/2,(target.height-h*scale)/2,w*scale,h*scale);
+    if(age>=1||visualReducedMotion)game.bossPreviewDone=true;
+  }
   function drawBoss(){const q=projected(0,game.length),s=175*q.p;if(q.dz< -1||q.dz>140)return;ctx.save();ctx.translate(q.x,q.y);
     const wobble=Math.sin(t*2.6)*s*.02;ctx.fillStyle='#06151c6e';ctx.beginPath();ctx.ellipse(0,s*.08,s*.8,s*.27,0,0,7);ctx.fill();
+    const wreck=bossWreckProgress();if(wreck!==null){paintBossWreck(s,game.n,wreck);ctx.restore();return;}
     if(bossArrivalActive()){
       // Local backlight behind the real boss silhouette, not over the squad.
       const progress=clamp((game.elapsed-game.bossIntroAt)/1.6,0,1);
@@ -1381,7 +1426,7 @@
     }
     ctx.restore();
   }
-  function drawSquad(){if(!game)return;const count=Math.min(54,game.troops),cols=7;if(game.bossPhase===2){const aim=projected(game.bossAim,game.world+4),aw=Math.max(8,Math.min(W*.115,H*.145)*1.25);ctx.save();ctx.globalAlpha=.65+.2*Math.sin(t*20);poly([[aim.x-aw,aim.y+12],[aim.x+aw,aim.y+12],[aim.x+aw*.65,aim.y-120],[aim.x-aw*.65,aim.y-120]],'#ff53515a','#ff8988');textDraw('⚠ ARTILLERÍA',aim.x,aim.y-126,Math.max(9,Math.min(W/65,15)),'#ffdad3');ctx.restore();}else if(game.bossPhase===3&&game.bossBlast>0){const aim=projected(game.bossAim,game.world+4);ctx.beginPath();ctx.arc(aim.x,aim.y,70*(game.bossBlast/.5),0,Math.PI*2);ctx.fillStyle='#ffba6270';ctx.fill();}
+  function drawSquad(){if(!game)return;const count=Math.min(54,game.troops),cols=7;if(state==='boss'&&game.bossPhase===2){const aim=projected(game.bossAim,game.world+4),aw=Math.max(8,Math.min(W*.115,H*.145)*1.25);ctx.save();ctx.globalAlpha=.65+.2*Math.sin(t*20);poly([[aim.x-aw,aim.y+12],[aim.x+aw,aim.y+12],[aim.x+aw*.65,aim.y-120],[aim.x-aw*.65,aim.y-120]],'#ff53515a','#ff8988');textDraw('⚠ ARTILLERÍA',aim.x,aim.y-126,Math.max(9,Math.min(W/65,15)),'#ffdad3');ctx.restore();}else if(state==='boss'&&game.bossPhase===3&&game.bossBlast>0){const aim=projected(game.bossAim,game.world+4);ctx.beginPath();ctx.arc(aim.x,aim.y,70*(game.bossBlast/.5),0,Math.PI*2);ctx.fillStyle='#ffba6270';ctx.fill();}
     drawRecruitmentCue();drawSquadTracers(count);
     // Draw rear ranks first, leader last: keeps the hero readable.
     for(let i=count-1;i>=0;i--){const row=Math.floor(i/cols),col=i%cols,entries=Math.min(cols,count-row*cols),offset=col-(entries-1)/2,x=clamp(game.x+offset*.43,-3.5,3.5),z=game.world+3.8-row*.59;const fresh=game.recruitment&&i>=game.recruitment.from&&i<game.recruitment.to;const age=recruitmentProgress();const entry=fresh&&!visualReducedMotion?(1-age)*(1-age)*1.25:0;drawSoldier(x,z-entry,i)}
@@ -1440,7 +1485,7 @@
     }
   }
   function drawWorld(dt){if(!game)return;ctx.save();if(screenShake>.1){ctx.translate((Math.random()-.5)*screenShake,(Math.random()-.5)*screenShake);screenShake*=.89;}drawBackground();drawBridge();const objs=[...game.groups,...game.objects,{type:'boss',z:game.length}].sort((a,b)=>b.z-a.z);for(const o of objs){if(o.type==='gate')drawGate(o);else if(o.type==='hazard')drawHazard(o);else if(o.type==='crate')drawCrate(o);else if(o.type==='enemy')drawEnemy(o);else if(o.type==='cage')drawCage(o);else if(o.type==='boss')drawBoss()}
-    drawSquad();drawFloatingAndFx(dt);ctx.restore();}
+    drawSquad();drawFloatingAndFx(dt);ctx.restore();updateWreckPreview();}
   function frame(ms){requestAnimationFrame(frame);const dt=Math.min((ms-last)/1000||0,.05);last=ms;t+=dt;update(dt);tickMusic();drawWorld(dt);} 
   // Offline builds remain playable. Only the two canonical HTTPS hosts may
   // request an edge-verified account and use a per-user campaign save; each
