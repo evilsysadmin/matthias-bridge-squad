@@ -747,7 +747,7 @@
   // upright hostile sentry. All coordinates and collision rules are unchanged.
   function fieldShadow(s,q){
     ctx.fillStyle='#06182070';ctx.beginPath();
-    ctx.ellipse(0,3*q.p,s*.70,s*.24,0,Math.PI*2);ctx.fill();
+    ctx.ellipse(0,3*q.p,s*.70,s*.24,0,0,Math.PI*2);ctx.fill();
   }
   function drawHazard(o){
     const q=projected(o.x,o.z),s=40*q.p;if(q.dz< -1||q.dz>130)return;
