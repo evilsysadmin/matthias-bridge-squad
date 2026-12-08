@@ -228,6 +228,20 @@ TEST_HTML = HTML.replace(
       // can run between separate Playwright evaluate calls.
       return game.troops;
     };
+    window.__testBossDamageArt__ = () => {
+      const counts=[];
+      for(const n of [1,4,7,10]){
+        const signatures=[];
+        for(const ratio of [1,.75,.50,.25,0]){
+          ctx.fillStyle='#10232a';ctx.fillRect(0,0,W,H);
+          ctx.save();ctx.translate(W/2,H*.65);
+          paintBoss(65,0,n,true);paintBossDamage(65,n,ratio,.42);
+          ctx.restore();signatures.push(canvas.toDataURL());
+        }
+        counts.push(new Set(signatures).size);
+      }
+      return {counts,stages:[1,.76,.75,.51,.5,.26,.25,.01,0].map(bossDamageStage)};
+    };
     window.__testBossArt__ = () => {
       // Render each real boss in isolation on the game canvas, comparing
       // output while holding the camera, lighting and animation phase fixed.
@@ -326,9 +340,12 @@ with sync_playwright() as p:
         assert all(fire.values()), fire
         arrival=page.evaluate('__testBossArrival__()')
         assert all(arrival.values()), arrival
-        page.evaluate('__testStart__(1)')
-        assert page.locator('#hudBossBar').is_hidden()
-        assert page.locator('#routePercent').inner_text() == '0%'
+        # Read the initial HUD synchronously before any animation frame can advance it.
+        assert page.evaluate("""() => {
+            __testStart__(1);
+            return document.querySelector('#routePercent').textContent==='0%' &&
+                document.querySelector('#hudBossBar').hidden;
+        }""")
         assert page.locator('#muteBtn').get_attribute('aria-pressed') == 'false'
         assert page.evaluate("""() => {
             const hud=document.querySelector('#hud');
@@ -339,10 +356,12 @@ with sync_playwright() as p:
                 bottom.left>=0 && bottom.right<=innerWidth &&
                 pause.width>=44 && pause.height>=44 && bottom.top>top.bottom;
         }""")
-        page.evaluate('__testHudBossArmor__()')
-        assert page.locator('#hudBossBar').is_visible()
-        assert page.locator('#hudBossPercent').inner_text() == '42%'
-        assert page.locator('.bossbar-track').get_attribute('aria-valuenow') == '42'
+        assert page.evaluate("""() => {
+            __testHudBossArmor__();
+            return !document.querySelector('#hudBossBar').hidden &&
+                document.querySelector('#hudBossPercent').textContent==='42%' &&
+                document.querySelector('.bossbar-track').getAttribute('aria-valuenow')==='42';
+        }""")
         page.evaluate('__testStart__(1)')
         assert page.locator('#hudBossBar').is_hidden()
         page.keyboard.press('Escape')
@@ -401,6 +420,9 @@ with sync_playwright() as p:
         assert page.evaluate('__MBS_TEST__.gateOutcome(9, {op:"−", n:99})') == 1
         # Boss auto-fire is now an actual lane mechanic: it cannot deal
         # any damage from the outside railing and peaks at center.
+        damage_art = page.evaluate('__testBossDamageArt__()')
+        assert damage_art['counts'] == [5,5,5,5], damage_art
+        assert damage_art['stages'] == [0,0,1,1,2,2,3,3,4], damage_art
         boss_art = page.evaluate('__testBossArt__()')
         assert boss_art['unique'] == 12, boss_art
         assert boss_art['families'] == [0]*3+[1]*3+[2]*3+[3]*3, boss_art
