@@ -262,7 +262,7 @@
     if(n>3){objects.push({type:'crate',z:length*.78,x:n%2?-1.62:1.62,used:false,bonus:0.35});}
     return {n,name:stageNames[n-1],boss:bossNames[n-1],length,bossHP:140+n*75+(n>=8?100:0),bossFire:2.7-n*.055,start:7+(n>=6?2:0),speed:10.5+(n>6?1.1:0),theme:stageThemes[n-1],groups,objects:objects.sort((a,b)=>a.z-b.z)};
   }
-  function makeGame(n){const data=levelData(n);return {...data,world:0,x:-1.65,tx:-1.65,troops:data.start,attack:1,hero:false,heroGuard:false,heroBlocks:0,bossHp:data.bossHP,bossClock:0,bossPhase:0,bossAim:0,bossBlast:0,bossIntroAt:null,fireTargets:[],recruitment:null,score:0,kills:0,gates:0,elapsed:0,peak:data.start,shots:0,stageClear:false,message:'',gateChosen:[]};}
+  function makeGame(n){const data=levelData(n);return {...data,world:0,x:-1.65,tx:-1.65,troops:data.start,attack:1,hero:false,heroGuard:false,heroBlocks:0,bossHp:data.bossHP,bossClock:0,bossPhase:0,bossAim:0,bossBlast:0,bossIntroAt:null,fireTargets:[],nextFireSoundAt:0,recruitment:null,score:0,kills:0,gates:0,elapsed:0,peak:data.start,shots:0,stageClear:false,message:'',gateChosen:[]};}
   function survivorStarTarget(n){return Math.min(40,16+n*2);}
   function resize(){W=innerWidth;H=innerHeight;DPR=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);}
   addEventListener('resize',resize);resize();
@@ -358,8 +358,88 @@
   function start(n){selectedStage=n;game=makeGame(n);fx=[];floats=[];targetX=game.x;keys.clear();state='playing';hideScreen();ui.stage.textContent=String(n).padStart(2,'0');say(`<b>Matthias:</b> ${['¡En formación, zopencos!','Que nadie se quede atrás.','Mis peones valen más que vuestra dignidad.','El puente es mío. Solo falta tomarlo.'][n%4]}`,4);hudUpdate();audio('start');canvas.focus({preventScroll:true});}
   function say(html,seconds=2.7){toastMessage=html;toastUntil=t+seconds;ui.toastText.innerHTML=html;ui.toast.hidden=false;}
   function hudUpdate(){if(!game)return;ui.count.textContent=game.troops;ui.atk.textContent=game.attack.toFixed(1)+'×';const p=clamp(game.world/(game.length-14)*100,0,100);ui.prog.style.width=p.toFixed(1)+'%';ui.progress.setAttribute('aria-valuenow',Math.round(p));ui.routePercent.textContent=Math.round(p)+'%';const inBoss=state==='boss';ui.bossBar.hidden=!inBoss;updateBossArrival();if(inBoss){const hp=Math.round(clamp(game.bossHp/game.bossHP,0,1)*100);ui.bossName.textContent=game.boss;ui.bossPercent.textContent=hp+'%';ui.bossFill.style.width=hp+'%';ui.bossTrack.setAttribute('aria-valuenow',hp);}ui.guard.hidden=!game.heroGuard;const preview=nextGateForecast();ui.gate.hidden=!preview;if(preview){if(ui.gate.textContent!==preview.label)ui.gate.textContent=preview.label;ui.gate.dataset.best=preview.best;}else delete ui.gate.dataset.best;const threat=sentryDirective();ui.threat.hidden=!threat;if(threat&&ui.threat.textContent!==threat)ui.threat.textContent=threat;const boss=bossDirective();ui.boss.hidden=!boss;if(boss){if(ui.boss.textContent!==boss.label)ui.boss.textContent=boss.label;ui.boss.dataset.kind=boss.kind;}else delete ui.boss.dataset.kind;ui.hud.dataset.alert=String(!!threat||boss?.kind==='danger');ui.toast.hidden=t>toastUntil;ui.mute.textContent=settings.muted?'♩':'♫';ui.mute.setAttribute('aria-pressed',String(settings.muted));}
-  function audio(what){if(settings.muted)return;try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==='suspended')audioCtx.resume();const now=audioCtx.currentTime,o=audioCtx.createOscillator(),g=audioCtx.createGain(),v={tap:[380,.045,.026],start:[490,.18,.07],gate:[680,.16,.055],hurt:[110,.24,.08],boost:[960,.21,.07],hit:[165,.07,.024],win:[740,.48,.08],lose:[125,.5,.09]}[what]||[370,.1,.03];o.type=(what==='hurt'||what==='lose')?'sawtooth':'sine';o.frequency.setValueAtTime(v[0],now);o.frequency.exponentialRampToValueAtTime(what==='lose'?60:Math.max(70,v[0]*.65),now+v[1]);g.gain.setValueAtTime(.0001,now);g.gain.exponentialRampToValueAtTime(v[2],now+.012);g.gain.exponentialRampToValueAtTime(.0001,now+v[1]);o.connect(g);g.connect(audioCtx.destination);o.start(now);o.stop(now+v[1]+.015);}catch{}}
-  ui.mute.addEventListener('click',()=>{settings.muted=!settings.muted;save(SETTINGS_KEY,settings);hudUpdate();if(!settings.muted)audio('tap');});
+  // Lightweight original synthesized effects. No downloads or game RNG.
+  // A shared output and hard voice limit prevent stacked events from clipping.
+  let audioMaster=null,audioNoise=null,activeVoices=0;
+  const AUDIO_VOICE_LIMIT=18;
+  function audioOutput(){
+    const Ctor=window.AudioContext||window.webkitAudioContext;
+    if(!Ctor)return null;
+    if(!audioCtx)audioCtx=new Ctor();
+    if(!audioMaster){
+      audioMaster=audioCtx.createGain();audioMaster.gain.value=settings.muted?0:.55;
+      const compressor=audioCtx.createDynamicsCompressor();
+      compressor.threshold.value=-16;compressor.ratio.value=5;
+      audioMaster.connect(compressor);compressor.connect(audioCtx.destination);
+    }
+    return audioMaster;
+  }
+  function applyMute(){
+    if(audioMaster&&audioCtx)audioMaster.gain.setTargetAtTime(settings.muted?0:.55,audioCtx.currentTime,.015);
+  }
+  function soundVoice(source,duration,volume,filter=null,delay=0){
+    if(activeVoices>=AUDIO_VOICE_LIMIT){source.disconnect();if(filter)filter.disconnect();return false;}
+    const now=audioCtx.currentTime+delay,gain=audioCtx.createGain();
+    gain.gain.setValueAtTime(.0001,now);
+    gain.gain.exponentialRampToValueAtTime(volume,now+Math.min(.008,duration*.15));
+    gain.gain.exponentialRampToValueAtTime(.0001,now+duration);
+    if(filter){source.connect(filter);filter.connect(gain);}else source.connect(gain);
+    gain.connect(audioMaster);
+    activeVoices++;
+    source.onended=()=>{activeVoices=Math.max(0,activeVoices-1);source.disconnect();if(filter)filter.disconnect();gain.disconnect();};
+    try{source.start(now);source.stop(now+duration+.01);}catch(e){source.onended();throw e;}
+    return true;
+  }
+  function soundTone(from,to,duration,volume,type='sine',delay=0){
+    const o=audioCtx.createOscillator(),now=audioCtx.currentTime+delay;
+    o.type=type;o.frequency.setValueAtTime(from,now);o.frequency.exponentialRampToValueAtTime(to,now+duration);
+    return soundVoice(o,duration,volume,null,delay);
+  }
+  function soundNoise(duration,volume,frequency,type='lowpass',delay=0){
+    if(!audioNoise){
+      audioNoise=audioCtx.createBuffer(1,Math.ceil(audioCtx.sampleRate*.65),audioCtx.sampleRate);
+      const data=audioNoise.getChannelData(0);let seed=93731;
+      for(let i=0;i<data.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;data[i]=seed/2147483648-1;}
+    }
+    const source=audioCtx.createBufferSource(),filter=audioCtx.createBiquadFilter();
+    source.buffer=audioNoise;filter.type=type;filter.frequency.value=frequency;
+    return soundVoice(source,duration,volume,filter,delay);
+  }
+  function audio(what){
+    if(settings.muted)return;
+    try{
+      if(!audioOutput())return;
+      if(audioCtx.state==='suspended'){
+        // Browsers require a real user gesture to unlock audio; do not
+        // queue combat sounds while playback remains unavailable.
+        if(what==='tap'||what==='start')audioCtx.resume().catch(()=>{});
+        return;
+      }
+      if(what==='fire'){
+        soundNoise(.065,.065,1800,'bandpass');soundTone(155,76,.045,.032,'triangle');
+      }else if(what==='metal'){
+        soundNoise(.085,.045,2900,'bandpass');soundTone(680,260,.09,.024,'triangle');
+      }else if(what==='impact'||what==='wreck'){
+        const heavy=what==='wreck';
+        soundNoise(heavy?.48:.23,heavy?.16:.11,heavy?500:850);
+        soundTone(heavy?95:125,42,heavy?.42:.21,.08,'triangle');
+      }else if(what==='win'){
+        soundTone(392,392,.16,.065,'triangle');soundTone(523,523,.20,.065,'triangle',.13);soundTone(659,659,.32,.065,'triangle',.28);
+      }else if(what==='boost'||what==='gate'){
+        soundTone(what==='boost'?660:440,what==='boost'?880:620,.12,.055,'triangle');
+        soundTone(what==='boost'?990:740,what==='boost'?1100:900,.16,.035,'sine',.09);
+      }else{
+        const v={tap:[380,250,.045,.026],start:[220,440,.18,.07],hurt:[110,65,.24,.08],lose:[125,60,.5,.09]}[what]||[370,240,.10,.03];
+        soundTone(v[0],v[1],v[2],v[3],what==='hurt'||what==='lose'?'triangle':'sine');
+      }
+    }catch{}
+  }
+  function combatSoundCue(){
+    if(!game||!['playing','boss'].includes(state)||!game.fireTargets.length||game.elapsed<game.nextFireSoundAt)return null;
+    game.nextFireSoundAt=game.elapsed+.18;
+    return game.fireTargets.some(target=>target.kind==='cage'||target.kind==='boss')?'metal':'fire';
+  }
+  ui.mute.addEventListener('click',()=>{settings.muted=!settings.muted;save(SETTINGS_KEY,settings);applyMute();hudUpdate();if(!settings.muted)audio('tap');});
   ui.pause.addEventListener('click',()=>{if(state==='playing'||state==='boss')pauseMenu()});
   function inputPointer(e){
     if(!(state==='playing'||state==='boss'))return;
@@ -373,7 +453,7 @@
   canvas.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||isPointer)inputPointer(e)});
   canvas.addEventListener('pointerdown',e=>{isPointer=true;canvas.setPointerCapture?.(e.pointerId);inputPointer(e);});
   canvas.addEventListener('pointerup',()=>isPointer=false);canvas.addEventListener('pointercancel',()=>isPointer=false);
-  addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowleft','arrowright',' ','a','d','p','r','m','escape','enter'].includes(k))e.preventDefault();keys.add(k);if(k==='m'){settings.muted=!settings.muted;save(SETTINGS_KEY,settings);hudUpdate();}if(k==='r'&&(state==='playing'||state==='boss'||state==='paused'||state==='lost'))start(selectedStage);if(k==='p'||k==='escape'){if(state==='playing'||state==='boss')pauseMenu();else if(state==='paused'){state=game.bossPhase?'boss':'playing';hideScreen()}}if(k==='enter'&&state==='menu')start(selectedStage)});
+  addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowleft','arrowright',' ','a','d','p','r','m','escape','enter'].includes(k))e.preventDefault();keys.add(k);if(k==='m'){settings.muted=!settings.muted;save(SETTINGS_KEY,settings);applyMute();hudUpdate();if(!settings.muted)audio('tap');}if(k==='r'&&(state==='playing'||state==='boss'||state==='paused'||state==='lost'))start(selectedStage);if(k==='p'||k==='escape'){if(state==='playing'||state==='boss')pauseMenu();else if(state==='paused'){state=game.bossPhase?'boss':'playing';hideScreen()}}if(k==='enter'&&state==='menu')start(selectedStage)});
   addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>{keys.clear();if(state==='playing'||state==='boss')pauseMenu()});
   // Cosmetic events only. Bounded shared budget and no additional simulation
   // objects: smoke, sparks and shockwaves never participate in hit detection.
@@ -389,6 +469,7 @@
     trimFx();
   }
   function blast(x,z,color,count=18){
+    audio(count>=50?'wreck':'impact');
     burst(x,z,color,count);
     const duration=visualReducedMotion?.22:.48;
     fx.push({kind:'ring',x,z,life:duration,max:duration,color,size:count>=50?62:36});
@@ -490,7 +571,7 @@
       else if(game.bossPhase===2&&game.bossClock>=1.0){game.bossPhase=3;game.bossClock=0;game.bossBlast=.5;if(Math.abs(game.x-game.bossAim)<1.25){casualty(3+Math.ceil(game.n*.55),'¡Esquivando bombas con los pies, incompetentes!',true);if(state==='lost')return;}else{game.score+=75;floatText(game.x,game.world+5,'ESQUIVADO','#b5ffb7');if(game.n>=3&&t>toastUntil)say('<b>Matthias:</b> ¡Bien esquivado! Quizá merezcas conservar tus extremidades.',3);}blast(game.bossAim,game.world+5,'#ff9c76',18)}
       else if(game.bossPhase===3&&game.bossClock>=.47){game.bossPhase=1;game.bossClock=0;}
     }
-    game.peak=Math.max(game.peak,game.troops);hudUpdate();
+    game.peak=Math.max(game.peak,game.troops);const cue=combatSoundCue();if(cue)audio(cue);hudUpdate();
   }
   const poly=(p,color,stroke)=>{ctx.beginPath();ctx.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)ctx.lineTo(p[i][0],p[i][1]);ctx.closePath();ctx.fillStyle=color;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.stroke()}};
   function roundRect(x,y,w,h,r,color){if(w<=0||h<=0)return;ctx.beginPath();ctx.roundRect(x,y,w,h,Math.min(r,w/2,h/2));ctx.fillStyle=color;ctx.fill();}
