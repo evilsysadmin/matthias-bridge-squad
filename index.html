@@ -294,7 +294,7 @@
     if(n>3){objects.push({type:'crate',z:length*.78,x:n%2?-1.62:1.62,used:false,bonus:0.35});}
     return {n,name:stageNames[n-1],boss:bossNames[n-1],length,bossHP:140+n*75+(n>=8?100:0),bossFire:2.7-n*.055,start:7+(n>=6?2:0),speed:10.5+(n>6?1.1:0),theme:stageThemes[n-1],groups,objects:objects.sort((a,b)=>a.z-b.z)};
   }
-  function makeGame(n){const data=levelData(n);return {...data,world:0,x:-1.65,tx:-1.65,troops:data.start,attack:1,hero:false,heroGuard:false,heroBlocks:0,bossHp:data.bossHP,bossClock:0,bossPhase:0,bossAim:0,bossBlast:0,bossIntroAt:null,bossDestroyedAt:null,bossPreviewDone:false,fireTargets:[],nextFireSoundAt:0,recruitment:null,deployment:false,score:0,kills:0,gates:0,elapsed:0,peak:data.start,shots:0,stageClear:false,message:'',gateChosen:[]};}
+  function makeGame(n){const data=levelData(n);return {...data,renderOrder:[...data.groups,...data.objects,{type:'boss',z:data.length}].sort((a,b)=>b.z-a.z),world:0,x:-1.65,tx:-1.65,troops:data.start,attack:1,hero:false,heroGuard:false,heroBlocks:0,bossHp:data.bossHP,bossClock:0,bossPhase:0,bossAim:0,bossBlast:0,bossIntroAt:null,bossDestroyedAt:null,bossPreviewDone:false,fireTargets:[],nextFireSoundAt:0,recruitment:null,deployment:false,score:0,kills:0,gates:0,elapsed:0,peak:data.start,shots:0,stageClear:false,message:'',gateChosen:[]};}
   function survivorStarTarget(n){return Math.min(40,16+n*2);}
   function resize(){W=innerWidth;H=innerHeight;DPR=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);}
   addEventListener('resize',resize);resize();
@@ -449,7 +449,9 @@
     if(game.elapsed>=2.4||state!=='playing'||threat)game.deployment=false;
     ui.deployment.hidden=!game.deployment;
   }
-  function hudUpdate(){if(!game)return;ui.count.textContent=game.troops;ui.atk.textContent=game.attack.toFixed(1)+'×';const p=clamp(game.world/(game.length-14)*100,0,100);ui.prog.style.width=p.toFixed(1)+'%';ui.progress.setAttribute('aria-valuenow',Math.round(p));ui.routePercent.textContent=Math.round(p)+'%';const inBoss=state==='boss';ui.bossBar.hidden=!inBoss;updateBossArrival();if(inBoss){const hp=Math.round(clamp(game.bossHp/game.bossHP,0,1)*100);ui.bossName.textContent=game.boss;ui.bossPercent.textContent=hp+'%';ui.bossFill.style.width=hp+'%';ui.bossTrack.setAttribute('aria-valuenow',hp);}ui.guard.hidden=!game.heroGuard;const preview=nextGateForecast();ui.gate.hidden=!preview;if(preview){if(ui.gate.textContent!==preview.label)ui.gate.textContent=preview.label;ui.gate.dataset.best=preview.best;}else delete ui.gate.dataset.best;const threat=sentryDirective();ui.threat.hidden=!threat;if(threat&&ui.threat.textContent!==threat)ui.threat.textContent=threat;const boss=bossDirective();ui.boss.hidden=!boss;if(boss){if(ui.boss.textContent!==boss.label)ui.boss.textContent=boss.label;ui.boss.dataset.kind=boss.kind;}else delete ui.boss.dataset.kind;ui.hud.dataset.alert=String(!!threat||boss?.kind==='danger');updateDeployment(threat);ui.toast.hidden=t>toastUntil;ui.mute.textContent=settings.muted?'♩':'♫';ui.mute.setAttribute('aria-pressed',String(settings.muted));}
+  function setHudText(node,value){const next=String(value);if(node.textContent!==next)node.textContent=next;}
+  function setHudAttr(node,key,value){const next=String(value);if(node.getAttribute(key)!==next)node.setAttribute(key,next);}
+  function hudUpdate(){if(!game)return;setHudText(ui.count,game.troops);setHudText(ui.atk,game.attack.toFixed(1)+'×');const p=clamp(game.world/(game.length-14)*100,0,100);ui.prog.style.width=p.toFixed(1)+'%';setHudAttr(ui.progress,'aria-valuenow',Math.round(p));setHudText(ui.routePercent,Math.round(p)+'%');const inBoss=state==='boss';ui.bossBar.hidden=!inBoss;updateBossArrival();if(inBoss){const hp=Math.round(clamp(game.bossHp/game.bossHP,0,1)*100);setHudText(ui.bossName,game.boss);setHudText(ui.bossPercent,hp+'%');ui.bossFill.style.width=hp+'%';setHudAttr(ui.bossTrack,'aria-valuenow',hp);}ui.guard.hidden=!game.heroGuard;const preview=nextGateForecast();ui.gate.hidden=!preview;if(preview){if(ui.gate.textContent!==preview.label)ui.gate.textContent=preview.label;ui.gate.dataset.best=preview.best;}else delete ui.gate.dataset.best;const threat=sentryDirective();ui.threat.hidden=!threat;if(threat&&ui.threat.textContent!==threat)ui.threat.textContent=threat;const boss=bossDirective();ui.boss.hidden=!boss;if(boss){if(ui.boss.textContent!==boss.label)ui.boss.textContent=boss.label;ui.boss.dataset.kind=boss.kind;}else delete ui.boss.dataset.kind;ui.hud.dataset.alert=String(!!threat||boss?.kind==='danger');updateDeployment(threat);ui.toast.hidden=t>toastUntil;setHudText(ui.mute,settings.muted?'♩':'♫');setHudAttr(ui.mute,'aria-pressed',settings.muted);}
   // Lightweight original synthesized effects. No downloads or game RNG.
   // A shared output and hard voice limit prevent stacked events from clipping.
   let audioMaster=null,audioNoise=null,activeVoices=0;
@@ -1532,9 +1534,28 @@
       textDraw(f.txt,p.x,y,size,f.color);ctx.restore();
     }
   }
-  function drawWorld(dt){if(!game)return;ctx.save();if(screenShake>.1){ctx.translate((Math.random()-.5)*screenShake,(Math.random()-.5)*screenShake);screenShake*=.89;}drawBackground();drawAtmosphere();drawBridge();const objs=[...game.groups,...game.objects,{type:'boss',z:game.length}].sort((a,b)=>b.z-a.z);for(const o of objs){if(o.type==='gate')drawGate(o);else if(o.type==='hazard')drawHazard(o);else if(o.type==='crate')drawCrate(o);else if(o.type==='enemy')drawEnemy(o);else if(o.type==='cage')drawCage(o);else if(o.type==='boss')drawBoss()}
+  // Level object positions are fixed. Preserve painter order and live object
+  // references, but avoid constructing and sorting the same list every frame.
+  function objectInView(o,world){
+    const dz=o.z-world;
+    return o.type==='gate'?dz>=-.6&&dz<=125:dz>=-1&&dz<=(o.type==='boss'?140:130);
+  }
+  function drawWorld(dt){if(!game)return;ctx.save();if(screenShake>.1){ctx.translate((Math.random()-.5)*screenShake,(Math.random()-.5)*screenShake);screenShake*=.89;}drawBackground();drawAtmosphere();drawBridge();for(const o of game.renderOrder){if(!objectInView(o,game.world))continue;if(o.type==='gate')drawGate(o);else if(o.type==='hazard')drawHazard(o);else if(o.type==='crate')drawCrate(o);else if(o.type==='enemy')drawEnemy(o);else if(o.type==='cage')drawCage(o);else if(o.type==='boss')drawBoss()}
     drawSquad();drawFloatingAndFx(dt);ctx.restore();updateWreckPreview();}
-  function frame(ms){requestAnimationFrame(frame);const dt=Math.min((ms-last)/1000||0,.05);last=ms;t+=dt;update(dt);tickMusic();drawWorld(dt);} 
+  // Keep the simulation and active combat at the browser's native cadence.
+  // Only modal-covered scenery can use a smaller rendering budget.
+  let lastRenderMs=-Infinity,lastRenderGame=null,lastRenderState='',lastRenderW=0,lastRenderH=0,lastRenderDPR=0,renderDt=0;
+  function renderInterval(mode,previewPending,mobile){
+    return mode==='playing'||mode==='boss'||previewPending?0:mobile?100:50;
+  }
+  function frame(ms){
+    requestAnimationFrame(frame);const dt=Math.min((ms-last)/1000||0,.05);last=ms;t+=dt;update(dt);tickMusic();renderDt+=dt;
+    const previewPending=state==='won'&&game?.bossDestroyedAt!=null&&!game.bossPreviewDone;
+    const changed=game!==lastRenderGame||state!==lastRenderState||W!==lastRenderW||H!==lastRenderH||DPR!==lastRenderDPR;
+    if(changed||ms-lastRenderMs>=renderInterval(state,previewPending,W<=600)){
+      drawWorld(renderDt);renderDt=0;lastRenderMs=ms;lastRenderGame=game;lastRenderState=state;lastRenderW=W;lastRenderH=H;lastRenderDPR=DPR;
+    }
+  } 
   // Offline builds remain playable. Only the two canonical HTTPS hosts may
   // request an edge-verified account and use a per-user campaign save; each
   // host is pinned to its own ShadowOps ID environment (never cross-env).
