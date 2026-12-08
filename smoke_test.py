@@ -353,6 +353,30 @@ TEST_HTML = HTML.replace(
       const stable=game.world===3&&game.elapsed===0;
       mainMenu();return {waterReused,differentWater,movingDirect,reused,sameDeck,noMovingAllocation,rebuilt,resizeInvalidates,sectorInvalidates,stable};
     };
+    window.__testFrameDiagnostics__ = () => {
+      const ring=perfRing();
+      for(let i=1;i<=100;i++)perfPush(ring,i);
+      const s=perfSummary(ring);
+      const percentiles=s.mean===50.5&&s.p50===50&&s.p95===95&&s.p99===99;
+      for(let i=101;i<=300;i++)perfPush(ring,i);
+      const bounded=ring.count===240&&perfSummary(ring).p50===180;
+      perfPush(ring,NaN);perfPush(ring,-1);
+      const invalidIgnored=ring.count===240&&perfSummary(ring).p99===298;
+      start(1);
+      const disabled=!perfEnabled&&!perfAllowed()&&document.querySelector('#perfPanel').hidden;
+      setPerfEnabled(true);
+      perfBegin(1000);perfBegin(1016);perfPush(perfDraw,4);perfPush(perfUpdate,1);perfPush(perfRender,16);
+      perfEnd(1500);
+      const displayed=document.querySelector('#perfValues').textContent.includes('62.5')&&
+        document.querySelector('#perfValues').textContent.includes('4.0 ms');
+      state='paused';perfBegin(1600);
+      const modeReset=perfFrame.count===0&&perfDraw.count===0;
+      state='auth-blocked';const authHidden=!perfAllowed();perfBegin(1700);
+      const hidden=document.querySelector('#perfPanel').hidden;
+      setPerfEnabled(false);mainMenu();
+      const reset=!perfEnabled&&perfFrame.count===0&&perfDraw.count===0;
+      return {percentiles,bounded,invalidIgnored,disabled,displayed,modeReset,authHidden,hidden,reset};
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -530,6 +554,15 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        diagnostics = page.evaluate('__testFrameDiagnostics__()')
+        assert all(diagnostics.values()), diagnostics
+        assert page.locator('#perfPanel').is_hidden()
+        page.locator('.audio-settings summary').click()
+        page.locator('[data-diagnostics]').check()
+        assert page.locator('#perfPanel').is_visible()
+        page.locator('[data-diagnostics]').uncheck()
+        assert page.locator('#perfPanel').is_hidden()
+        page.locator('.audio-settings summary').click()
         bridge_cache = page.evaluate('__testBridgeCache__()')
         assert all(bridge_cache.values()), bridge_cache
         render_budget = page.evaluate('__testRenderBudget__()')
