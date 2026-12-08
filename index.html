@@ -904,7 +904,7 @@
     // Keep the central skyline and the lower playable deck clear.
     ctx.beginPath();ctx.rect(0,0,W*.35,H*.48);ctx.rect(W*.65,0,W*.35,H*.48);ctx.clip();
     const stride=qualityBudget().atmosphereStride;
-    for(let i=0;i<items.length;i+=stride){const a=items[i];
+    for(let i=0;i<items.length;i++){if(Math.floor(i/2)%stride!==0)continue;const a=items[i];
       ctx.globalAlpha=a.alpha;
       ctx.drawImage(sprite,(a.x-a.w/2)*W,(a.y-a.h/2)*H,a.w*W,a.h*H);
     }
@@ -1548,7 +1548,7 @@
       }else if(p.kind==='smoke'){
         p.x+=p.vx*dt/65;p.up+=p.vu*dt;
         const a=projected(p.x,p.z,p.up),r=Math.max(1,p.size*a.p*(.55+age));
-        if(qualityBudget().skipSmoke&&i%2!==0)continue;
+        if(qualityBudget().skipSmoke&&p.size<14)continue;
         ctx.globalAlpha=fade*.27;ctx.fillStyle=p.color;ctx.beginPath();
         ctx.ellipse(a.x,a.y,r,r*.75,0,0,Math.PI*2);ctx.fill();
       }else{
