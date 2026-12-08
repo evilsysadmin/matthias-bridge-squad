@@ -148,6 +148,19 @@
     .deployment-strip .deployment-title{font-size:12px;font-weight:900;line-height:1.35;overflow-wrap:anywhere}
     @media(max-width:600px){.deployment-strip{grid-column:1/-1;margin-top:0}}
     @media(prefers-reduced-motion:no-preference){.deployment-strip:not([hidden]){animation:deployment-reveal .24s ease-out both}@keyframes deployment-reveal{from{opacity:.55}to{opacity:1}}}
+    .matthias-portrait{display:block;flex:none;width:44px;height:44px;border-radius:8px;overflow:hidden;background:#1a3037;border:1px solid #b2c69a77}
+    .matthias-portrait[data-mood="stern"]{border-color:#e0a68d}
+    .matthias-portrait[data-mood="pleased"]{border-color:#e6d69a}
+    .matthias-portrait[data-mood="alert"]{border-color:#f1c48b}
+    .matthias-portrait svg{display:block;width:100%;height:100%}
+    .hq-commander{display:flex;align-items:center;gap:10px;margin-top:12px}
+    .hq-commander .matthias-portrait{width:62px;height:62px}
+    .hq-commander b{display:block;font-size:12px;letter-spacing:.07em;color:#e3e3ad}
+    .hq-commander p{margin:3px 0 0;font-size:11px}
+    .debrief-quote{display:flex;align-items:center;gap:9px}
+    .debrief-quote p{flex:1;min-width:0;margin:0}
+    .hud .toast .matthias-portrait{width:38px;height:38px}
+    @media(max-width:600px){.hq-commander .matthias-portrait{width:44px;height:44px}.hud .toast .matthias-portrait{width:34px;height:34px}}
   </style>
 </head>
 <body>
@@ -171,7 +184,7 @@
     <div class="threat-directive" id="threatDirective" role="alert" aria-live="assertive" hidden></div>
     <div class="boss-directive" id="bossDirective" role="status" aria-live="polite" hidden></div>
     <div class="guard-chip" id="heroGuard" role="status" aria-live="polite" hidden>🛡 HÉROE · ESCUDO LISTO</div>
-    <div class="lowerrow"><div class="toast" id="toast"><span class="mhead">♟</span><span id="toastText"><b>Matthias:</b> Formación, desgraciados.</span></div><span class="hint" id="controlHint">ARRASTRA / RATÓN / A · D PARA MOVERTE</span></div>
+    <div class="lowerrow"><div class="toast" id="toast"><span id="toastPortrait" class="matthias-portrait" aria-hidden="true"></span><span id="toastText"><b>Matthias:</b> Formación, desgraciados.</span></div><span class="hint" id="controlHint">ARRASTRA / RATÓN / A · D PARA MOVERTE</span></div>
   </div>
 </div>
 <div class="screen" id="screen"><div class="modal" id="modal"></div></div>
@@ -179,7 +192,7 @@
 (() => {
   'use strict';
   const $=s=>document.querySelector(s), canvas=$('#game'), ctx=canvas.getContext('2d',{alpha:false});
-  const ui={hud:$('#hud'),screen:$('#screen'),modal:$('#modal'),stage:$('#stageNo'),count:$('#soldierCount'),atk:$('#attackValue'),guard:$('#heroGuard'),gate:$('#gatePreview'),threat:$('#threatDirective'),boss:$('#bossDirective'),prog:$('#progressBar'),progress:$('.progress'),routePercent:$('#routePercent'),bossBar:$('#hudBossBar'),bossName:$('#hudBossName'),bossPercent:$('#hudBossPercent'),bossFill:$('#hudBossFill'),bossTrack:$('.bossbar-track'),bossArrivalTag:$('#bossArrivalTag'),deployment:$('#deploymentStrip'),deploymentNumber:$('#deploymentNumber'),deploymentSector:$('#deploymentSector'),deploymentTitle:$('#deploymentTitle'),toast:$('#toast'),toastText:$('#toastText'),mute:$('#muteBtn'),pause:$('#pauseBtn')};
+  const ui={hud:$('#hud'),screen:$('#screen'),modal:$('#modal'),stage:$('#stageNo'),count:$('#soldierCount'),atk:$('#attackValue'),guard:$('#heroGuard'),gate:$('#gatePreview'),threat:$('#threatDirective'),boss:$('#bossDirective'),prog:$('#progressBar'),progress:$('.progress'),routePercent:$('#routePercent'),bossBar:$('#hudBossBar'),bossName:$('#hudBossName'),bossPercent:$('#hudBossPercent'),bossFill:$('#hudBossFill'),bossTrack:$('.bossbar-track'),bossArrivalTag:$('#bossArrivalTag'),deployment:$('#deploymentStrip'),deploymentNumber:$('#deploymentNumber'),deploymentSector:$('#deploymentSector'),deploymentTitle:$('#deploymentTitle'),toast:$('#toast'),toastPortrait:$('#toastPortrait'),toastText:$('#toastText'),mute:$('#muteBtn'),pause:$('#pauseBtn')};
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
   const rand=(seed)=>{let s=seed>>>0;return()=>{s=(Math.imul(1664525,s)+1013904223)>>>0;return s/4294967296}};
   const safeRead=(key,fallback)=>{try{const data=JSON.parse(localStorage.getItem(key));return data??fallback}catch{return fallback}};
@@ -308,11 +321,52 @@
       <div class="audio-channel"><label for="musicVolume">Música ambiental</label><label><input type="checkbox" data-audio="musicMuted" ${settings.musicMuted?'checked':''}> Silenciar</label>
       <input id="musicVolume" data-audio="musicVolume" aria-label="Volumen de música" type="range" min="0" max="100" value="${Math.round(settings.musicVolume*100)}"></div></details>`;
   }
+  // One commander identity in every view. Expressions alter only the face.
+  const matthiasFaces={
+    neutral:{left:'M31 50 L45 49',right:'M55 49 L69 50',mouth:'M43 69 Q50 71 59 67',eye:3},
+    stern:{left:'M31 47 L45 52',right:'M55 52 L69 47',mouth:'M43 71 Q51 66 59 70',eye:2.4},
+    pleased:{left:'M31 49 L45 47',right:'M55 49 L69 46',mouth:'M42 67 Q51 75 60 65',eye:2.6},
+    alert:{left:'M31 45 L45 45',right:'M55 45 L69 45',mouth:'M45 69 L57 69',eye:3.8}
+  };
+  function matthiasArt(mood='neutral'){
+    const f=matthiasFaces[mood]||matthiasFaces.neutral;
+    return `<svg viewBox="0 0 100 100" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+      <path fill="#142b34" d="M0 0h100v100H0z"/><path fill="#304749" d="M0 80 74 0h26v100H0z"/>
+      <path fill="none" stroke="#adbf9e" stroke-opacity=".23" d="M12 32V12h20m36 0h20v20M12 68v20h20m36 0h20V68"/>
+      <path fill="#16292f" d="M8 100 13 83 33 73h34l20 10 5 17z"/>
+      <path fill="#68755d" d="M17 100 23 84 39 76h22l16 8 6 16z"/>
+      <path fill="#a2a380" d="M21 83 39 76 43 82 25 89zm58 0-18-7-4 6 18 7z"/>
+      <path fill="#d9c58a" d="m23 83 15-6 2 4-15 6zm54 0-15-6-2 4 15 6z"/>
+      <path fill="#30443e" d="M40 77 50 86 60 77 64 100H36z"/><path fill="#dbc17b" d="m50 86 4 5-4 5-4-5z"/>
+      <path fill="#e1cf9f" d="M35 88h11v4H35z"/><path fill="#bd856b" d="M35 93h7v3h-7z"/>
+      <ellipse cx="50" cy="52" rx="28" ry="29" fill="#263832"/>
+      <ellipse cx="50" cy="52" rx="24" ry="26" fill="#b9b89a"/>
+      <path fill="#d8d1ad" d="M29 43q6-15 21-16v47Q29 68 29 43z"/>
+      <path fill="#979b83" d="M53 29q21 6 21 24t-21 23l7-18z"/>
+      <path fill="#6c7963" d="M20 39 25 20 34 14h32l10 6 4 19z"/>
+      <path fill="#8f9877" d="M25 25 35 17h30l10 8-5 8H30z"/>
+      <path fill="#c6b477" d="M25 32h50v6H25z"/>
+      <path fill="#172b30" d="M19 38h62l-8 9H27z"/><path fill="#e2cc88" d="m50 18 5 7-5 7-5-7z"/>
+      <g fill="#283a36"><ellipse cx="39" cy="55" rx="3.2" ry="${f.eye}"/><ellipse cx="61" cy="55" rx="3.2" ry="${f.eye}"/></g>
+      <g fill="none" stroke="#3b493d" stroke-width="2.6" stroke-linecap="round"><path d="${f.left}"/><path d="${f.right}"/><path d="${f.mouth}"/></g>
+      <path d="M50 54 47 62h6" fill="none" stroke="#7e8b73" stroke-width="1.8" stroke-linecap="round"/>
+      <path fill="#d6c48c" d="M7 91h10v2H7zm76 0h10v2H83z"/>
+    </svg>`;
+  }
+  function matthiasPortrait(mood='neutral'){
+    const safe=Object.hasOwn(matthiasFaces,mood)?mood:'neutral';
+    return `<span class="matthias-portrait" data-mood="${safe}" aria-hidden="true">${matthiasArt(safe)}</span>`;
+  }
+  function setMatthiasMood(mood){
+    const safe=Object.hasOwn(matthiasFaces,mood)?mood:'neutral';
+    if(ui.toastPortrait.dataset.mood===safe)return;
+    ui.toastPortrait.dataset.mood=safe;ui.toastPortrait.innerHTML=matthiasArt(safe);
+  }
   function mainMenu(){
     stopMusic();state='menu';game=makeGame(selectedStage);ui.hud.hidden=true;
     const n=selectedStage,sector=sectorNames[Math.floor((n-1)/3)],summary=campaignSummary();
     showScreen(`<div class="hq-top"><p class="eyebrow">SHADOWOPS · CUARTEL DE OPERACIONES</p><span class="hq-id">MBS / CAMPAÑA 01</span></div>
-      <div class="hq-grid"><div class="hq-title"><h1>MATTHIAS<br><em>BRIDGE</em> SQUAD</h1><p>Un ejército de peones. Una misión. Y un comandante que no admite excusas.</p></div>
+      <div class="hq-grid"><div class="hq-title"><h1>MATTHIAS<br><em>BRIDGE</em> SQUAD</h1><div class="hq-commander">${matthiasPortrait()}<div><b>COMANDANTE MATTHIAS</b><p>Un ejército de peones. Una misión. Y un comandante que no admite excusas.</p></div></div></div>
       <article class="hq-mission">${landscape(n)}<div class="mission-dossier"><span class="mission-tag">Operación ${missionNumber(n)} · ${sector}</span>
       <h3>${stageNames[n-1]}</h3><p>Objetivo: derribar a ${bossNames[n-1]}.</p>
       <p class="objective">Rescata al héroe y conserva ${survivorStarTarget(n)} tropas para las 3★.</p></div></article></div>
@@ -373,7 +427,7 @@
       <div class="rows"><div class="metric"><b>${game.troops}</b><span>Supervivientes</span></div><div class="metric"><b>${game.attack.toFixed(2)}×</b><span>Ataque</span></div><div class="metric"><b>${won?points.toLocaleString('es-ES'):'—'}</b><span>Puntos</span></div></div>
       <p class="tiny star-audit" id="starAudit" data-met="${survivalMet}">${survivalAudit}</p>
       <div class="debrief-intel"><span>Duración <b>${duration}</b></span><span>Máximo de tropas <b>${game.peak}</b></span><span>Puertas <b>${game.gates}/${game.groups.length}</b></span><span>Enemigos <b>${game.kills}</b></span>${game.hero?`<span>Salvas interceptadas <b>${game.heroBlocks}</b></span>`:''}</div>
-      <div class="debrief-quote"><p><b>Matthias:</b> ${verdict}</p></div>
+      <div class="debrief-quote">${matthiasPortrait(won?stars===3?'pleased':'neutral':'stern')}<p><b>Matthias:</b> ${verdict}</p></div>
       <div class="debrief-actions">${won&&n<12?btn('next',`SIGUIENTE NIVEL ${missionNumber(n+1)} →`):btn('retry',won?'REPETIR NIVEL →':'REINTENTAR →')}${won&&n<12?btn('retry','Rejugar este nivel','secondary'):''}${btn('levels','Elegir nivel','secondary')}${btn('menu','Volver al cuartel','secondary')}</div></div>`);
   }
   ui.modal.addEventListener('input',e=>{
@@ -385,7 +439,7 @@
   });
   ui.modal.addEventListener('click',e=>{const b=e.target.closest('button[data-action]');if(!b||b.disabled)return;const action=b.dataset.action; audio('tap');if(action==='menu')mainMenu();else if(action==='levels')levelsMenu();else if(action==='pick'){selectedStage=Number(b.dataset.level);levelsMenu();}else if(action==='play'||action==='retry'){start(selectedStage)}else if(action==='next'){selectedStage=Math.min(12,game.n+1);start(selectedStage)}else if(action==='resume'){state=game.bossPhase?'boss':'playing';hideScreen()}else if(action==='reset'){if(confirm('¿Borrar estrellas y niveles desbloqueados de este navegador?')){progress={unlocked:1,stars:Array(12).fill(0),best:Array(12).fill(0),wins:0};selectedStage=1;save(PROGRESS_KEY,progress);levelsMenu();}}});
   function start(n){stopMusic();selectedStage=n;game=makeGame(n);game.deployment=true;ui.deploymentNumber.textContent='DESPLIEGUE · '+missionNumber(n);ui.deploymentSector.textContent=sectorNames[Math.floor((n-1)/3)];ui.deploymentTitle.textContent=stageNames[n-1];fx=[];floats=[];targetX=game.x;keys.clear();state='playing';hideScreen();ui.stage.textContent=String(n).padStart(2,'0');say(`<b>Matthias:</b> ${['¡En formación, zopencos!','Que nadie se quede atrás.','Mis peones valen más que vuestra dignidad.','El puente es mío. Solo falta tomarlo.'][n%4]}`,4);hudUpdate();audio('start');unlockMusic();canvas.focus({preventScroll:true});}
-  function say(html,seconds=2.7){toastMessage=html;toastUntil=t+seconds;ui.toastText.innerHTML=html;ui.toast.hidden=false;}
+  function say(html,seconds=2.7,mood='neutral'){setMatthiasMood(mood);toastMessage=html;toastUntil=t+seconds;ui.toastText.innerHTML=html;ui.toast.hidden=false;}
   function updateDeployment(threat){
     if(game.elapsed>=2.4||state!=='playing'||threat)game.deployment=false;
     ui.deployment.hidden=!game.deployment;
@@ -589,14 +643,14 @@
       game.heroGuard=false;game.heroBlocks++;game.score+=60;
       floatText(game.x,game.world+5,'🛡 BLOQUEADO','#eaffae');
       blast(game.x,game.world+5,'#e4ffac',16);audio('boost');
-      say('<b>Matthias:</b> El héroe ha parado el disparo. ¡Por fin alguien útil!',3.1);
+      say('<b>Matthias:</b> El héroe ha parado el disparo. ¡Por fin alguien útil!',3.1,'pleased');
       hudUpdate();
       return;
     }
     game.troops-=lost;screenShake=visualReducedMotion?0:Math.min(11,screenShake+lost*.26);floatText(game.x,game.world+4,`−${lost}`, '#ff9d9e');audio('hurt');
     if(game.troops<=0){game.troops=0;endMenu(false);audio('lose');return;}
     // Matthias saves his insults for serious tactical errors, not every scratch.
-    if(why&&(lost>=6||lost>=before*.4)&&t>toastUntil)say(`<b>Matthias:</b> ${why}`,2.5);
+    if(why&&(lost>=6||lost>=before*.4)&&t>toastUntil)say(`<b>Matthias:</b> ${why}`,2.5,'stern');
   }
   // Cosmetic reinforcement cue: actual troops join immediately in the
   // simulation. Only the newest visible ranks animate, not extra units.
@@ -623,8 +677,8 @@
   function update(dt){if(!game||!(state==='playing'||state==='boss'))return;game.fireTargets=[];game.elapsed+=dt;let movement=0;if(keys.has('a')||keys.has('arrowleft'))movement-=1;if(keys.has('d')||keys.has('arrowright'))movement+=1;if(movement){targetX=clamp(targetX+movement*7.8*dt,-3.23,3.23);}game.x=lerp(game.x,targetX,1-Math.exp(-11*dt));
     if(state==='playing'){const was=game.world;game.world=Math.min(game.world+game.speed*dt,game.length-14);
       for(const gate of game.groups){if(!gate.used&&game.world>=gate.z){gate.used=true;const side=game.x<0?'left':'right',chosen=gate[side];const before=game.troops;applyGate(chosen);noteRecruitment(before,'gate');game.gates++;game.gateChosen.push(side);game.score+=Math.max(0,game.troops-before)*13;const missed=gateOutcome(before,gate[side==='left'?'right':'left'])-game.troops;floatText(game.x,gate.z,`${chosen.op}${chosen.n}  → ${game.troops}`,chosen.op==='−'||chosen.op==='÷'?'#ff9d9e':'#dffc92');burst(game.x,gate.z,chosen.op==='−'||chosen.op==='÷'?'#ff888e':'#bdfd9e',19);audio('gate');if(chosen.op==='−'||chosen.op==='÷')say('<b>Matthias:</b> ¡Esa puerta era una trampa, pedazo de alcornoque!',2.7);
-        else if(missed>=10)say(`<b>Matthias:</b> Has dejado ${missed} soldados en la otra puerta. ¿Trabajas para el enemigo?`,3.5);
-        else if(missed<=-12&&game.gates>1&&t>toastUntil)say('<b>Matthias:</b> Buena elección. Hasta un recluta tiene sus momentos.',3);
+        else if(missed>=10)say(`<b>Matthias:</b> Has dejado ${missed} soldados en la otra puerta. ¿Trabajas para el enemigo?`,3.5,'stern');
+        else if(missed<=-12&&game.gates>1&&t>toastUntil)say('<b>Matthias:</b> Buena elección. Hasta un recluta tiene sus momentos.',3,'pleased');
         else if(game.gates===1&&t>toastUntil)say('<b>Matthias:</b> Más soldados. Más problemas para el enemigo.',2.6);}}
       for(const o of game.objects){if(o.used)continue;const dz=o.z-game.world;
         if(o.type==='hazard'&&dz<=.85){o.used=true;if(Math.abs(o.x-game.x)<1.12){casualty(o.strength,'¡Una trampa! Mirad por dónde pisáis.');blast(o.x,o.z,'#fd9889',15);if(state==='lost')return;}else{game.score+=30}}
@@ -647,16 +701,16 @@
             }else if(o.reload>0){o.reload=Math.max(0,o.reload-dt);}
             else{
               o.aimX=game.x;o.shotTimer=1.0;
-              if(game.gates>0&&t>toastUntil)say('<b>Matthias:</b> ¡Tiradores! ¡Apartaos de la marca roja!',2.3);
+              if(game.gates>0&&t>toastUntil)say('<b>Matthias:</b> ¡Tiradores! ¡Apartaos de la marca roja!',2.3,'alert');
             }
           }
         }else if(o.type==='cage'){
           if(dz<27&&dz>1&&Math.abs(o.x-game.x)<1.9){o.hp-=dt*game.troops*game.attack*.95;game.shots+=dt*10;game.fireTargets.push({x:o.x,z:o.z,kind:'cage'});if(Math.random()<dt*10)burst(o.x,o.z,'#e7fdbc',2)}
-          if(o.hp<=0&&!o.liberated){const before=game.troops;o.used=true;o.liberated=true;o.releasedAt=game.elapsed;game.hero=true;game.heroGuard=true;game.troops=Math.min(MAX_TROOPS,game.troops+o.reinforcements);noteRecruitment(before,'rescue');game.attack=+(game.attack+.25).toFixed(2);game.peak=Math.max(game.peak,game.troops);game.score+=500;floatText(o.x,o.z,'¡HÉROE LIBRE! +'+(game.troops-before),'#eafa8a');burst(o.x,o.z,'#d5ff8e',27);say('<b>Matthias:</b> ¡Héroe rescatado! Interceptará un disparo enemigo. Una sola vez, zopencos.',3.4);audio('boost');}
-          else if(dz<.8&&!o.used){o.used=true;say('<b>Matthias:</b> Hemos dejado atrás al prisionero. Brillante.',2.7);}
+          if(o.hp<=0&&!o.liberated){const before=game.troops;o.used=true;o.liberated=true;o.releasedAt=game.elapsed;game.hero=true;game.heroGuard=true;game.troops=Math.min(MAX_TROOPS,game.troops+o.reinforcements);noteRecruitment(before,'rescue');game.attack=+(game.attack+.25).toFixed(2);game.peak=Math.max(game.peak,game.troops);game.score+=500;floatText(o.x,o.z,'¡HÉROE LIBRE! +'+(game.troops-before),'#eafa8a');burst(o.x,o.z,'#d5ff8e',27);say('<b>Matthias:</b> ¡Héroe rescatado! Interceptará un disparo enemigo. Una sola vez, zopencos.',3.4,'pleased');audio('boost');}
+          else if(dz<.8&&!o.used){o.used=true;say('<b>Matthias:</b> Hemos dejado atrás al prisionero. Brillante.',2.7,'stern');}
         }
       }
-      if(was<game.length-14&&game.world>=game.length-14){game.bossPhase=1;game.bossClock=0;game.bossAim=game.x;game.bossBlast=0;game.bossIntroAt=game.elapsed;state='boss';say(`<b>Matthias:</b> ¡Allí está ${game.boss}! ¡Centra la escuadra para disparar y esquiva el rojo!`,4.2);}
+      if(was<game.length-14&&game.world>=game.length-14){game.bossPhase=1;game.bossClock=0;game.bossAim=game.x;game.bossBlast=0;game.bossIntroAt=game.elapsed;state='boss';say(`<b>Matthias:</b> ¡Allí está ${game.boss}! ¡Centra la escuadra para disparar y esquiva el rojo!`,4.2,'alert');}
     }else if(state==='boss'){
       const aim=bossAimFactor(game.x);
       game.bossHp-=dt*game.troops*game.attack*.50*aim;
@@ -665,7 +719,7 @@
       if(game.bossHp<=0){game.bossHp=0;game.score+=1500+game.n*180;endMenu(true);audio('win');blast(0,game.length,'#ffdd86',70);return}
       game.bossClock+=dt;
       if(game.bossPhase===1&&game.bossClock>=game.bossFire-1.0){game.bossPhase=2;game.bossAim=game.x;game.bossClock=0;}
-      else if(game.bossPhase===2&&game.bossClock>=1.0){game.bossPhase=3;game.bossClock=0;game.bossBlast=.5;if(Math.abs(game.x-game.bossAim)<1.25){casualty(3+Math.ceil(game.n*.55),'¡Esquivando bombas con los pies, incompetentes!',true);if(state==='lost')return;}else{game.score+=75;floatText(game.x,game.world+5,'ESQUIVADO','#b5ffb7');if(game.n>=3&&t>toastUntil)say('<b>Matthias:</b> ¡Bien esquivado! Quizá merezcas conservar tus extremidades.',3);}blast(game.bossAim,game.world+5,'#ff9c76',18)}
+      else if(game.bossPhase===2&&game.bossClock>=1.0){game.bossPhase=3;game.bossClock=0;game.bossBlast=.5;if(Math.abs(game.x-game.bossAim)<1.25){casualty(3+Math.ceil(game.n*.55),'¡Esquivando bombas con los pies, incompetentes!',true);if(state==='lost')return;}else{game.score+=75;floatText(game.x,game.world+5,'ESQUIVADO','#b5ffb7');if(game.n>=3&&t>toastUntil)say('<b>Matthias:</b> ¡Bien esquivado! Quizá merezcas conservar tus extremidades.',3,'pleased');}blast(game.bossAim,game.world+5,'#ff9c76',18)}
       else if(game.bossPhase===3&&game.bossClock>=.47){game.bossPhase=1;game.bossClock=0;}
     }
     game.peak=Math.max(game.peak,game.troops);const cue=combatSoundCue();if(cue)audio(cue);hudUpdate();
