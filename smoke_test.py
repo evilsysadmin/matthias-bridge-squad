@@ -301,6 +301,32 @@ TEST_HTML = HTML.replace(
       const stable=game.world===world&&game.elapsed===0;
       mainMenu();return {distinct,moving,reduced,bounded,cached,visible,clear,stable};
     };
+    window.__testRenderBudget__ = () => {
+      const order=Array.from({length:12},(_,i)=>{
+        start(i+1);
+        const original=[...game.groups,...game.objects].sort((a,b)=>b.z-a.z);
+        return game.renderOrder.length===original.length+1&&
+          game.renderOrder[0].type==='boss'&&original.every((o,j)=>game.renderOrder[j+1]===o);
+      }).every(Boolean);
+      start(2);const list=game.renderOrder;
+      const gate=game.groups[0];gate.used=true;
+      const live=list.includes(gate)&&list.find(o=>o===gate).used;
+      drawWorld(0);drawWorld(0);
+      const reused=game.renderOrder===list;
+      const ranges=[['gate',-.6,125],['enemy',-1,130],['boss',-1,140]].every(([type,min,max])=>
+        objectInView({type,z:min},0)&&objectInView({type,z:max},0)&&
+        !objectInView({type,z:min-.01},0)&&!objectInView({type,z:max+.01},0));
+      const cadence=renderInterval('playing',false,true)===0&&renderInterval('boss',false,true)===0&&
+        renderInterval('won',true,true)===0&&renderInterval('paused',false,true)===100&&renderInterval('menu',false,false)===50;
+      const node=document.createElement('span');
+      setHudText(node,12);setHudAttr(node,'aria-valuenow',12);
+      const child=node.firstChild;
+      setHudText(node,12);setHudAttr(node,'aria-valuenow',12);
+      const stable=node.firstChild===child&&node.getAttribute('aria-valuenow')==='12';
+      setHudText(node,13);setHudAttr(node,'aria-valuenow',13);
+      const changed=node.textContent==='13'&&node.getAttribute('aria-valuenow')==='13';
+      mainMenu();return {order,live,reused,ranges,cadence,stable,changed};
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -478,6 +504,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        render_budget = page.evaluate('__testRenderBudget__()')
+        assert all(render_budget.values()), render_budget
         atmosphere = page.evaluate('__testAtmosphere__()')
         assert all(atmosphere.values()), atmosphere
         wreck = page.evaluate('__testBossWreck__()')
