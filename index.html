@@ -170,6 +170,8 @@
     .perf-panel b{color:#d8e6ab;font-size:10px}
     .perf-panel pre{margin:4px 0 0;font:inherit;white-space:pre-wrap}
     .diagnostic-setting{display:flex;align-items:center;gap:8px;color:#c5dcd5;font-size:12px;margin:10px 0;text-align:left}
+    .graphics-setting{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:9px 0;font-size:12px;color:#d0e3de}
+    .graphics-setting select{min-width:0;max-width:65%;background:#102732;color:#e0efde;border:1px solid #8eaaa5;border-radius:6px;padding:7px;font:inherit}
   </style>
 </head>
 <body>
@@ -217,6 +219,7 @@
   };
   let progress=loadProgress();
   let settings=safeRead(SETTINGS_KEY,{muted:false});settings.muted=!!settings.muted;settings.musicMuted=!!settings.musicMuted;
+  settings.graphics=['auto','high','low'].includes(settings.graphics)?settings.graphics:'auto';
   const volumeSetting=(v,fallback)=>typeof v==='number'&&Number.isFinite(v)?Math.max(0,Math.min(1,v)):fallback;
   settings.sfxVolume=volumeSetting(settings.sfxVolume,.70);settings.musicVolume=volumeSetting(settings.musicVolume,.35);
   const stageNames=['El primer puente','Reclutas bajo fuego','Operación Multiplica','El cañón del cobre','Salvar al héroe','La doble emboscada','Sector Escarlata','El puente estrecho','Carga de los veteranos','Lluvia de metralla','Fortaleza de hierro','El juicio de Matthias'];
@@ -329,7 +332,7 @@
       <div class="audio-channel"><label for="sfxVolume">Efectos</label><label><input type="checkbox" data-audio="muted" ${settings.muted?'checked':''}> Silenciar</label>
       <input id="sfxVolume" data-audio="sfxVolume" aria-label="Volumen de efectos" type="range" min="0" max="100" value="${Math.round(settings.sfxVolume*100)}"></div>
       <div class="audio-channel"><label for="musicVolume">Música ambiental</label><label><input type="checkbox" data-audio="musicMuted" ${settings.musicMuted?'checked':''}> Silenciar</label>
-      <input id="musicVolume" data-audio="musicVolume" aria-label="Volumen de música" type="range" min="0" max="100" value="${Math.round(settings.musicVolume*100)}"></div><label class="diagnostic-setting"><input type="checkbox" data-diagnostics ${perfEnabled?'checked':''}> Diagnóstico de rendimiento (local)</label></details>`;
+      <input id="musicVolume" data-audio="musicVolume" aria-label="Volumen de música" type="range" min="0" max="100" value="${Math.round(settings.musicVolume*100)}"></div><label class="graphics-setting">Calidad gráfica <select data-graphics aria-label="Calidad gráfica">${[['auto','Automática'],['high','Alta'],['low','Ligera']].map(([value,label])=>`<option value="${value}" ${settings.graphics===value?'selected':''}>${label}</option>`).join('')}</select></label><label class="diagnostic-setting"><input type="checkbox" data-diagnostics ${perfEnabled?'checked':''}> Diagnóstico de rendimiento (local)</label></details>`;
   }
   // One commander identity in every view. Expressions alter only the face.
   const matthiasFaces={
@@ -442,6 +445,7 @@
       <div class="debrief-actions">${won&&n<12?btn('next',`SIGUIENTE NIVEL ${missionNumber(n+1)} →`):btn('retry',won?'REPETIR NIVEL →':'REINTENTAR →')}${won&&n<12?btn('retry','Rejugar este nivel','secondary'):''}${btn('levels','Elegir nivel','secondary')}${btn('menu','Volver al cuartel','secondary')}</div></div>`);
   }
   ui.modal.addEventListener('input',e=>{
+    if(e.target.matches('[data-graphics]')){setGraphicsMode(e.target.value);return;}
     if(e.target.matches('[data-diagnostics]')){setPerfEnabled(e.target.checked);return;}
     const key=e.target.dataset.audio;if(!['muted','musicMuted','sfxVolume','musicVolume'].includes(key))return;
     settings[key]=e.target.type==='checkbox'?e.target.checked:volumeSetting(Number(e.target.value)/100,0);
@@ -899,7 +903,8 @@
     ctx.save();
     // Keep the central skyline and the lower playable deck clear.
     ctx.beginPath();ctx.rect(0,0,W*.35,H*.48);ctx.rect(W*.65,0,W*.35,H*.48);ctx.clip();
-    for(const a of items){
+    const stride=qualityBudget().atmosphereStride;
+    for(let i=0;i<items.length;i+=stride){const a=items[i];
       ctx.globalAlpha=a.alpha;
       ctx.drawImage(sprite,(a.x-a.w/2)*W,(a.y-a.h/2)*H,a.w*W,a.h*H);
     }
@@ -1027,7 +1032,7 @@
     // foreground palette so hazards and the squad remain readable.
     const [sector,,,,waterTop,waterBottom]=sceneryProfile(game.n);
     ctx.drawImage(bridgeWaterStrip(waterTop,waterBottom),0,H*.48,W,H*.52);
-    for(let i=0;i<24;i++){
+    for(let i=0;i<24;i+=qualityBudget().reflectionStride){
       const y=H*(.49+i*.021),p=(y/H-.47)/.53;
       const shift=Math.sin(i*2.7+(visualReducedMotion||sector==='canyon'?0:t*.42))*W*.035;
       const length=W*(.025+p*.10);
@@ -1543,6 +1548,7 @@
       }else if(p.kind==='smoke'){
         p.x+=p.vx*dt/65;p.up+=p.vu*dt;
         const a=projected(p.x,p.z,p.up),r=Math.max(1,p.size*a.p*(.55+age));
+        if(qualityBudget().skipSmoke&&i%2!==0)continue;
         ctx.globalAlpha=fade*.27;ctx.fillStyle=p.color;ctx.beginPath();
         ctx.ellipse(a.x,a.y,r,r*.75,0,0,Math.PI*2);ctx.fill();
       }else{
@@ -1552,7 +1558,7 @@
         const a=projected(p.x,p.z,p.up);
         ctx.globalAlpha=fade;ctx.fillStyle=p.color;ctx.beginPath();
         ctx.arc(a.x,a.y,Math.max(1,p.size*a.p*fade),0,Math.PI*2);ctx.fill();
-        if(!visualReducedMotion){
+        if(!visualReducedMotion&&qualityBudget().trails){
           line(before.x,before.y,a.x,a.y,p.color,Math.max(1,2*a.p*fade));
         }
       }
@@ -1627,6 +1633,7 @@
       'CPU dib.  '+n(d?.mean)+' ms',
       'Dib. p95  '+n(d?.p95)+' ms',
       'Update    '+n(u?.mean)+' ms',
+      'Calidad   '+qualityBudget().name,
       'Muestras  '+(f?.count||0)
     ].join('\n');
   }
@@ -1635,8 +1642,45 @@
   function renderInterval(mode,previewPending,mobile){
     return mode==='playing'||mode==='boss'||previewPending?0:mobile?100:50;
   }
+  // Adaptive quality changes only decorative drawing. Simulation cadence,
+  // collision, target markers, RNG calls and effect lifetimes stay intact.
+  const qualityBudgets=[
+    Object.freeze({name:'Ligera',atmosphereStride:2,reflectionStride:3,skipSmoke:true,trails:false}),
+    Object.freeze({name:'Equilibrada',atmosphereStride:1,reflectionStride:2,skipSmoke:false,trails:false}),
+    Object.freeze({name:'Alta',atmosphereStride:1,reflectionStride:1,skipSmoke:false,trails:true})
+  ];
+  let adaptiveLevel=2,qualityLast=null,qualityGame=null,qualityWindow={ms:0,count:0,slow:0},qualityBad=0,qualityGood=0;
+  function qualityBudget(){return qualityBudgets[settings.graphics==='high'?2:settings.graphics==='low'?0:adaptiveLevel];}
+  function resetQualityWindow(){qualityLast=null;qualityWindow={ms:0,count:0,slow:0};qualityBad=0;qualityGood=0;}
+  function setGraphicsMode(mode){
+    if(!['auto','high','low'].includes(mode))return;
+    settings.graphics=mode;adaptiveLevel=2;resetQualityWindow();save(SETTINGS_KEY,settings);
+  }
+  function qualityDecision(level,bad,good,mean,slowRatio){
+    const overloaded=mean>25||slowRatio>.30;
+    const healthy=mean<19&&slowRatio<.05;
+    bad=overloaded?bad+1:0;good=healthy?good+1:0;
+    if(bad>=3&&level>0)return {level:level-1,bad:0,good:0};
+    if(good>=8&&level<2)return {level:level+1,bad:0,good:0};
+    return {level,bad:Math.min(bad,3),good:Math.min(good,8)};
+  }
+  function sampleQuality(ms){
+    if(settings.graphics!=='auto'||!game||document.hidden||!['playing','boss'].includes(state)){
+      if(qualityLast!==null)resetQualityWindow();return;
+    }
+    if(qualityGame!==game){qualityGame=game;resetQualityWindow();}
+    const interval=qualityLast===null?0:ms-qualityLast;qualityLast=ms;
+    if(interval<=0)return;
+    if(interval>250){resetQualityWindow();qualityLast=ms;return;}
+    qualityWindow.ms+=interval;qualityWindow.count++;if(interval>25)qualityWindow.slow++;
+    if(qualityWindow.ms<1000)return;
+    const q=qualityDecision(adaptiveLevel,qualityBad,qualityGood,qualityWindow.ms/qualityWindow.count,qualityWindow.slow/qualityWindow.count);
+    adaptiveLevel=q.level;qualityBad=q.bad;qualityGood=q.good;qualityWindow={ms:0,count:0,slow:0};
+  }
+  document.addEventListener('visibilitychange',resetQualityWindow);
   function frame(ms){
     requestAnimationFrame(frame);const dt=Math.min((ms-last)/1000||0,.05);last=ms;t+=dt;
+    sampleQuality(ms);
     const measuring=perfEnabled&&perfBegin(ms),updateStart=measuring?performance.now():0;
     update(dt);tickMusic();renderDt+=dt;
     if(measuring)perfPush(perfUpdate,performance.now()-updateStart);
