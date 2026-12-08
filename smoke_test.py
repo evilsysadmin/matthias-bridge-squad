@@ -198,6 +198,20 @@ TEST_HTML = HTML.replace(
       // can run between separate Playwright evaluate calls.
       return game.troops;
     };
+    window.__testBossDamageArt__ = () => {
+      const counts=[];
+      for(const n of [1,4,7,10]){
+        const signatures=[];
+        for(const ratio of [1,.75,.50,.25,0]){
+          ctx.fillStyle='#10232a';ctx.fillRect(0,0,W,H);
+          ctx.save();ctx.translate(W/2,H*.65);
+          paintBoss(65,0,n,true);paintBossDamage(65,n,ratio,.42);
+          ctx.restore();signatures.push(canvas.toDataURL());
+        }
+        counts.push(new Set(signatures).size);
+      }
+      return {counts,stages:[1,.76,.75,.51,.5,.26,.25,.01,0].map(bossDamageStage)};
+    };
     window.__testBossArt__ = () => {
       // Render each real boss in isolation on the game canvas, comparing
       // output while holding the camera, lighting and animation phase fixed.
@@ -369,6 +383,9 @@ with sync_playwright() as p:
         assert page.evaluate('__MBS_TEST__.gateOutcome(9, {op:"−", n:99})') == 1
         # Boss auto-fire is now an actual lane mechanic: it cannot deal
         # any damage from the outside railing and peaks at center.
+        damage_art = page.evaluate('__testBossDamageArt__()')
+        assert damage_art['counts'] == [5,5,5,5], damage_art
+        assert damage_art['stages'] == [0,0,1,1,2,2,3,3,4], damage_art
         boss_art = page.evaluate('__testBossArt__()')
         assert boss_art['unique'] == 12, boss_art
         assert boss_art['families'] == [0]*3+[1]*3+[2]*3+[3]*3, boss_art
