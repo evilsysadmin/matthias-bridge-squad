@@ -231,6 +231,19 @@ TEST_HTML = HTML.replace(
       Object.assign(settings,prev);mainMenu();
       return {distinct,varied,valid,allowed,independent,muted,zero,pause,auth,stopped};
     };
+    window.__testDeployment__ = () => {
+      start(4);
+      const initial=!ui.deployment.hidden&&ui.deploymentNumber.textContent==='DESPLIEGUE · 04'&&
+        ui.deploymentSector.textContent===sectorNames[1]&&ui.deploymentTitle.textContent===stageNames[3];
+      const before=game.world;targetX=0;update(.05);
+      const live=game.world>before&&game.x>-1.65;
+      updateDeployment('warning');const priority=ui.deployment.hidden;
+      start(1);game.elapsed=2.41;hudUpdate();const expired=ui.deployment.hidden;
+      start(1);pauseMenu();state='playing';hideScreen();hudUpdate();const noReplay=ui.deployment.hidden;
+      start(2);const retry=!ui.deployment.hidden&&ui.deploymentTitle.textContent===stageNames[1];
+      mainMenu();const menu=ui.deployment.hidden;
+      return {initial,live,priority,expired,noReplay,retry,menu};
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -408,6 +421,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        deployment = page.evaluate('__testDeployment__()')
+        assert all(deployment.values()), deployment
         depth = page.evaluate('__testBridgeDepth__()')
         assert all(depth.values()), depth
         score = page.evaluate('__testMusicScore__()')
