@@ -157,6 +157,26 @@ TEST_HTML = HTML.replace(
       mainMenu();
       return {recruited,noFake,expired,rescue,capped,different,reset};
     };
+    window.__testFieldArt__ = () => {
+      start(2);
+      const z=game.world+10,x=0;
+      const render=(draw,object)=>{
+        ctx.fillStyle='#10232a';ctx.fillRect(0,0,W,H);draw(object);
+        return canvas.toDataURL();
+      };
+      const barrel={x,z,variant:'barrel',used:false},spikes={...barrel,variant:'spikes'};
+      const crate={x,z,used:false,bonus:.45};
+      const sentry={x,z,used:false,hp:30,maxHp:30,shotTimer:0,aimX:null};
+      const images=[render(drawHazard,barrel),render(drawHazard,spikes),
+        render(drawCrate,crate),render(drawEnemy,sentry)];
+      const distinct=new Set(images).size===4;
+      const spent=render(drawCrate,{...crate,used:true})!==images[2];
+      const warning=render(drawEnemy,{...sentry,shotTimer:.5,aimX:1.6})!==images[3];
+      const damaged=render(drawEnemy,{...sentry,hp:12})!==images[3];
+      const reward=render(drawCrate,{...crate,bonus:.60})!==images[2];
+      mainMenu();
+      return {distinct,spent,warning,damaged,reward};
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -334,6 +354,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        field_art = page.evaluate('__testFieldArt__()')
+        assert all(field_art.values()), field_art
         recruitment = page.evaluate('__testRecruitmentArt__()')
         assert all(recruitment.values()), recruitment
         fire = page.evaluate('__testLiveFire__()')
