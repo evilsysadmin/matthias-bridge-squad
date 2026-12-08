@@ -177,6 +177,28 @@ TEST_HTML = HTML.replace(
       mainMenu();
       return {distinct,spent,warning,damaged,reward};
     };
+    window.__testCombatSound__ = () => {
+      start(1);
+      const silent=combatSoundCue()===null;
+      game.fireTargets=[{kind:'enemy',x:0,z:10}];
+      const first=combatSoundCue()==='fire';
+      const limited=combatSoundCue()===null;
+      game.elapsed+=.19;
+      game.fireTargets=[{kind:'boss',x:0,z:10}];
+      const metal=combatSoundCue()==='metal';
+      game.elapsed+=.19;state='paused';
+      const paused=combatSoundCue()===null;
+      const previousMuted=settings.muted;
+      settings.muted=true;
+      const before=activeVoices;
+      audio('fire');audio('wreck');
+      const muted=activeVoices===before;
+      start(1);
+      const reset=game.nextFireSoundAt===0 && game.fireTargets.length===0;
+      settings.muted=previousMuted;
+      mainMenu();
+      return {silent,first,limited,metal,paused,muted,reset};
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -354,6 +376,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        combat_sound = page.evaluate('__testCombatSound__()')
+        assert all(combat_sound.values()), combat_sound
         field_art = page.evaluate('__testFieldArt__()')
         assert all(field_art.values()), field_art
         recruitment = page.evaluate('__testRecruitmentArt__()')
