@@ -73,10 +73,17 @@ TEST_HTML = HTML.replace(
       start(1);mainMenu();
       return {unique:new Set(signatures).size,sectors,reused,replaced,sized};
     };
+    window.__testHudBossArmor__ = () => {
+      start(1);state='boss';game.bossPhase=1;
+      game.bossHp=game.bossHP*.42;hudUpdate();
+    };
     window.__testDebriefLoss__ = () => {
       start(1);game.troops=0;game.hero=true;endMenu(false);
     };
     window.__testStart__ = n => start(n);
+    window.__testShowResult__ = (n,troops,hero,won=true) => {
+      start(n);game.troops=troops;game.hero=hero;endMenu(won);
+    };
     window.__testStep__ = (seconds, x, tacticalBoss=false) => {
       if(x !== undefined){targetX=x;game.x=x;}
       for(let i=0;i<seconds*20;i++){
@@ -236,6 +243,27 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        page.evaluate('__testStart__(1)')
+        assert page.locator('#hudBossBar').is_hidden()
+        assert page.locator('#routePercent').inner_text() == '0%'
+        assert page.locator('#muteBtn').get_attribute('aria-pressed') == 'false'
+        assert page.evaluate("""() => {
+            const hud=document.querySelector('#hud');
+            const top=hud.querySelector('.top').getBoundingClientRect();
+            const bottom=hud.querySelector('.bottom').getBoundingClientRect();
+            const pause=document.querySelector('#pauseBtn').getBoundingClientRect();
+            return top.left>=0 && top.right<=innerWidth &&
+                bottom.left>=0 && bottom.right<=innerWidth &&
+                pause.width>=44 && pause.height>=44 && bottom.top>top.bottom;
+        }""")
+        page.evaluate('__testHudBossArmor__()')
+        assert page.locator('#hudBossBar').is_visible()
+        assert page.locator('#hudBossPercent').inner_text() == '42%'
+        assert page.locator('.bossbar-track').get_attribute('aria-valuenow') == '42'
+        page.evaluate('__testStart__(1)')
+        assert page.locator('#hudBossBar').is_hidden()
+        page.keyboard.press('Escape')
+        page.locator('[data-action="menu"]').click()
         scenery = page.evaluate('__testSceneryArt__()')
         assert scenery['unique'] == 12, scenery
         assert scenery['sectors'] == ['estuary']*3+['canyon']*3+['industry']*3+['night']*3, scenery
@@ -308,6 +336,15 @@ with sync_playwright() as p:
         assert page.locator('.debrief-record').inner_text() == 'NUEVO RÉCORD'
         assert page.locator('.debrief-stars .stars').get_attribute('aria-label') == '3 de 3 estrellas'
         assert page.locator('.debrief-intel').is_visible()
+        assert page.locator('#starAudit').get_attribute('data-met') == 'true'
+        assert 'Estrella de supervivientes: ' in page.locator('#starAudit').inner_text()
+        # A near miss needs an actionable delta, not an unexplained 2★.
+        page.evaluate('__testShowResult__(1,15,true)')
+        assert page.locator('#starAudit').get_attribute('data-met') == 'false'
+        assert '15/18' in page.locator('#starAudit').inner_text()
+        assert 'faltaron 3' in page.locator('#starAudit').inner_text()
+        assert page.locator('.debrief-award[data-earned="true"]').count() == 2
+        assert page.locator('.debrief-stars .stars').get_attribute('aria-label') == '2 de 3 estrellas'
         saved = page.evaluate('__MBS_TEST__.getProgress()')
         page.evaluate('__testDebriefLoss__()')
         assert page.locator('.debrief-award[data-earned="true"]').count() == 0
