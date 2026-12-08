@@ -80,6 +80,25 @@ TEST_HTML = HTML.replace(
     window.__testDebriefLoss__ = () => {
       start(1);game.troops=0;game.hero=true;endMenu(false);
     };
+    window.__testBossArrival__ = () => {
+      start(4);
+      for(const o of [...game.groups,...game.objects])o.used=true;
+      game.world=game.length-14-.01;game.x=0;targetX=0;
+      update(.05);
+      const entered=state==='boss' && bossArrivalActive() &&
+        ui.bossBar.dataset.intro==='true' && ui.bossArrivalTag.textContent.includes('Artillería pesada');
+      const hp=game.bossHp;targetX=.5;update(.05);
+      const live=game.x>0 && game.bossHp<hp;
+      game.bossPhase=2;hudUpdate();
+      const dangerWins=ui.bossBar.dataset.intro==='false' &&
+        ui.boss.dataset.kind==='danger';
+      game.bossPhase=1;game.elapsed=game.bossIntroAt+1.6+.01;hudUpdate();
+      const expired=ui.bossBar.dataset.intro==='false' && ui.bossArrivalTag.textContent==='';
+      start(1);
+      const reset=game.bossIntroAt===null && ui.bossBar.hidden;
+      mainMenu();
+      return {entered,live,dangerWins,expired,reset};
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -243,6 +262,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        arrival=page.evaluate('__testBossArrival__()')
+        assert all(arrival.values()), arrival
         page.evaluate('__testStart__(1)')
         assert page.locator('#hudBossBar').is_hidden()
         assert page.locator('#routePercent').inner_text() == '0%'
