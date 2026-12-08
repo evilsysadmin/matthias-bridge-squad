@@ -165,6 +165,11 @@
     .wreck-preview canvas{display:block;width:100%;height:100%;object-fit:contain}
     .wreck-preview span{position:absolute;bottom:5px;left:8px;color:#ffdfab;font-size:9px;letter-spacing:.09em;font-weight:900;text-shadow:0 1px 5px #000}
     @media(max-width:600px){.wreck-preview{height:64px}}
+    .perf-panel{position:fixed;z-index:6;left:8px;top:50%;transform:translateY(-50%);width:164px;max-width:45vw;padding:8px;border:1px solid #7fa8a66b;border-radius:7px;background:#10252de8;color:#def0da;pointer-events:none;font:10px/1.5 monospace;font-variant-numeric:tabular-nums}
+    .perf-panel[hidden]{display:none}
+    .perf-panel b{color:#d8e6ab;font-size:10px}
+    .perf-panel pre{margin:4px 0 0;font:inherit;white-space:pre-wrap}
+    .diagnostic-setting{display:flex;align-items:center;gap:8px;color:#c5dcd5;font-size:12px;margin:10px 0;text-align:left}
   </style>
 </head>
 <body>
@@ -191,6 +196,7 @@
     <div class="lowerrow"><div class="toast" id="toast"><span id="toastPortrait" class="matthias-portrait" aria-hidden="true"></span><span id="toastText"><b>Matthias:</b> Formación, desgraciados.</span></div><span class="hint" id="controlHint">ARRASTRA / RATÓN / A · D PARA MOVERTE</span></div>
   </div>
 </div>
+<aside class="perf-panel" id="perfPanel" aria-label="Diagnóstico local de rendimiento" hidden><b>DIAGNÓSTICO LOCAL</b><pre id="perfValues">Recogiendo muestras…</pre></aside>
 <div class="screen" id="screen"><div class="modal" id="modal"></div></div>
 <script>
 (() => {
@@ -323,7 +329,7 @@
       <div class="audio-channel"><label for="sfxVolume">Efectos</label><label><input type="checkbox" data-audio="muted" ${settings.muted?'checked':''}> Silenciar</label>
       <input id="sfxVolume" data-audio="sfxVolume" aria-label="Volumen de efectos" type="range" min="0" max="100" value="${Math.round(settings.sfxVolume*100)}"></div>
       <div class="audio-channel"><label for="musicVolume">Música ambiental</label><label><input type="checkbox" data-audio="musicMuted" ${settings.musicMuted?'checked':''}> Silenciar</label>
-      <input id="musicVolume" data-audio="musicVolume" aria-label="Volumen de música" type="range" min="0" max="100" value="${Math.round(settings.musicVolume*100)}"></div></details>`;
+      <input id="musicVolume" data-audio="musicVolume" aria-label="Volumen de música" type="range" min="0" max="100" value="${Math.round(settings.musicVolume*100)}"></div><label class="diagnostic-setting"><input type="checkbox" data-diagnostics ${perfEnabled?'checked':''}> Diagnóstico de rendimiento (local)</label></details>`;
   }
   // One commander identity in every view. Expressions alter only the face.
   const matthiasFaces={
@@ -436,6 +442,7 @@
       <div class="debrief-actions">${won&&n<12?btn('next',`SIGUIENTE NIVEL ${missionNumber(n+1)} →`):btn('retry',won?'REPETIR NIVEL →':'REINTENTAR →')}${won&&n<12?btn('retry','Rejugar este nivel','secondary'):''}${btn('levels','Elegir nivel','secondary')}${btn('menu','Volver al cuartel','secondary')}</div></div>`);
   }
   ui.modal.addEventListener('input',e=>{
+    if(e.target.matches('[data-diagnostics]')){setPerfEnabled(e.target.checked);return;}
     const key=e.target.dataset.audio;if(!['muted','musicMuted','sfxVolume','musicVolume'].includes(key))return;
     settings[key]=e.target.type==='checkbox'?e.target.checked:volumeSetting(Number(e.target.value)/100,0);
     save(SETTINGS_KEY,settings);applyMute();applyMusicVolume();hudUpdate();
@@ -1571,17 +1578,77 @@
     drawSquad();drawFloatingAndFx(dt);ctx.restore();updateWreckPreview();}
   // Keep the simulation and active combat at the browser's native cadence.
   // Only modal-covered scenery can use a smaller rendering budget.
+  // Opt-in, local-only instrumentation; no persistent samples or network.
+  // Fixed-size rings avoid growing allocations during extended sessions.
+  const PERF_CAP=240;
+  function perfRing(){return {values:new Float64Array(PERF_CAP),count:0,next:0};}
+  function perfPush(r,value){
+    if(!Number.isFinite(value)||value<0)return;
+    r.values[r.next]=value;r.next=(r.next+1)%PERF_CAP;r.count=Math.min(PERF_CAP,r.count+1);
+  }
+  function perfSummary(r){
+    if(!r.count)return null;
+    const values=Array.from(r.values.subarray(0,r.count)).sort((a,b)=>a-b);
+    const mean=values.reduce((sum,v)=>sum+v,0)/values.length;
+    return {mean,p50:values[Math.ceil(values.length*.50)-1],p95:values[Math.ceil(values.length*.95)-1],p99:values[Math.ceil(values.length*.99)-1],count:values.length};
+  }
+  let perfEnabled=false,perfFrame=perfRing(),perfDraw=perfRing(),perfUpdate=perfRing(),perfLast=null,perfLastDraw=null,perfPublish=0,perfRender=perfRing(),perfMode='';
+  function resetPerf(){
+    perfFrame=perfRing();perfDraw=perfRing();perfUpdate=perfRing();perfRender=perfRing();
+    perfLast=null;perfLastDraw=null;perfPublish=0;
+    $('#perfValues').textContent='Recogiendo muestras…';
+  }
+  function perfAllowed(){
+    return perfEnabled&&!!game&&!document.hidden&&state!=='auth-blocked'&&state!=='auth-check';
+  }
+  function setPerfEnabled(enabled){
+    perfEnabled=!!enabled;resetPerf();$('#perfPanel').hidden=!perfAllowed();
+    for(const input of ui.modal.querySelectorAll('[data-diagnostics]'))input.checked=perfEnabled;
+  }
+  function perfBegin(ms){
+    if(!perfAllowed()){if(!$('#perfPanel').hidden)$('#perfPanel').hidden=true;return false;}
+    if(perfMode!==state){resetPerf();perfMode=state;}
+    $('#perfPanel').hidden=false;
+    if(perfLast!==null&&ms>perfLast)perfPush(perfFrame,ms-perfLast);
+    perfLast=ms;return true;
+  }
+  function perfEnd(ms){
+    if(ms-perfPublish<500)return;
+    perfPublish=ms;
+    const f=perfSummary(perfFrame),r=perfSummary(perfRender),d=perfSummary(perfDraw),u=perfSummary(perfUpdate);
+    const n=v=>v==null?'—':v.toFixed(1);
+    $('#perfValues').textContent=[
+      state.toUpperCase(),
+      'rAF FPS   '+n(f&&f.mean>0?1000/f.mean:null),
+      'Dibujo/s  '+n(r&&r.mean>0?1000/r.mean:null),
+      'Frame p50 '+n(f?.p50)+' ms',
+      'Frame p95 '+n(f?.p95)+' ms',
+      'Frame p99 '+n(f?.p99)+' ms',
+      'CPU dib.  '+n(d?.mean)+' ms',
+      'Dib. p95  '+n(d?.p95)+' ms',
+      'Update    '+n(u?.mean)+' ms',
+      'Muestras  '+(f?.count||0)
+    ].join('\n');
+  }
+  document.addEventListener('visibilitychange',()=>{if(perfEnabled){resetPerf();$('#perfPanel').hidden=!perfAllowed();}});
   let lastRenderMs=-Infinity,lastRenderGame=null,lastRenderState='',lastRenderW=0,lastRenderH=0,lastRenderDPR=0,renderDt=0;
   function renderInterval(mode,previewPending,mobile){
     return mode==='playing'||mode==='boss'||previewPending?0:mobile?100:50;
   }
   function frame(ms){
-    requestAnimationFrame(frame);const dt=Math.min((ms-last)/1000||0,.05);last=ms;t+=dt;update(dt);tickMusic();renderDt+=dt;
+    requestAnimationFrame(frame);const dt=Math.min((ms-last)/1000||0,.05);last=ms;t+=dt;
+    const measuring=perfEnabled&&perfBegin(ms),updateStart=measuring?performance.now():0;
+    update(dt);tickMusic();renderDt+=dt;
+    if(measuring)perfPush(perfUpdate,performance.now()-updateStart);
     const previewPending=state==='won'&&game?.bossDestroyedAt!=null&&!game.bossPreviewDone;
     const changed=game!==lastRenderGame||state!==lastRenderState||W!==lastRenderW||H!==lastRenderH||DPR!==lastRenderDPR;
     if(changed||ms-lastRenderMs>=renderInterval(state,previewPending,W<=600)){
-      drawWorld(renderDt);renderDt=0;lastRenderMs=ms;lastRenderGame=game;lastRenderState=state;lastRenderW=W;lastRenderH=H;lastRenderDPR=DPR;
+      const drawStart=measuring?performance.now():0;
+      drawWorld(renderDt);
+      if(measuring){perfPush(perfDraw,performance.now()-drawStart);if(perfLastDraw!==null&&ms>perfLastDraw)perfPush(perfRender,ms-perfLastDraw);perfLastDraw=ms;}
+      renderDt=0;lastRenderMs=ms;lastRenderGame=game;lastRenderState=state;lastRenderW=W;lastRenderH=H;lastRenderDPR=DPR;
     }
+    if(measuring)perfEnd(ms);
   } 
   // Offline builds remain playable. Only the two canonical HTTPS hosts may
   // request an edge-verified account and use a per-user campaign save; each
@@ -1608,7 +1675,7 @@
     if(renewTimer!==null)clearTimeout(renewTimer);
     renewTimer=null;identitySubject=null;identityExpiresAt=0;
     PROGRESS_KEY='shadowops.mbs.progress.v1';progress=loadProgress();
-    state='auth-blocked';game=null;keys.clear();
+    state='auth-blocked';game=null;keys.clear();setPerfEnabled(false);
     showScreen('<p class="eyebrow">SHADOWOPS ID</p><h2>Sesión no disponible</h2><p>Tu sesión ha caducado, ha sido revocada o pertenece a otra cuenta. Vuelve a autenticarte para seguir jugando.</p><a class="secondary" href="/">Volver a ShadowOps ID</a>');
     ui.hud.hidden=true;
   }
