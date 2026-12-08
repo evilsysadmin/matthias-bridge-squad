@@ -78,6 +78,9 @@ TEST_HTML = HTML.replace(
       game.bossHp=game.bossHP*.42;hudUpdate();
     };
     window.__testStart__ = n => start(n);
+    window.__testShowResult__ = (n,troops,hero,won=true) => {
+      start(n);game.troops=troops;game.hero=hero;endMenu(won);
+    };
     window.__testStep__ = (seconds, x, tacticalBoss=false) => {
       if(x !== undefined){targetX=x;game.x=x;}
       for(let i=0;i<seconds*20;i++){
@@ -326,6 +329,13 @@ with sync_playwright() as p:
         assert page.evaluate('__MBS_TEST__.getState()') == 'won'
         assert page.evaluate('__MBS_TEST__.getProgress().unlocked') == 2
         assert page.evaluate('__MBS_TEST__.getProgress().stars[0]') == 3
+        assert page.locator('#starAudit').get_attribute('data-met') == 'true'
+        assert 'Estrella de supervivientes: ' in page.locator('#starAudit').inner_text()
+        # A near miss needs an actionable delta, not an unexplained 2★.
+        page.evaluate('__testShowResult__(1,15,true)')
+        assert page.locator('#starAudit').get_attribute('data-met') == 'false'
+        assert '15/18' in page.locator('#starAudit').inner_text()
+        assert 'faltaron 3' in page.locator('#starAudit').inner_text()
         # The record is persisted for replay motivation and must be visible
         # from the real level selector, not only on the immediately prior
         # victory panel.
