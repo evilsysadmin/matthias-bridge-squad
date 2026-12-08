@@ -99,6 +99,34 @@ TEST_HTML = HTML.replace(
       mainMenu();
       return {entered,live,dangerWins,expired,reset};
     };
+    window.__testLiveFire__ = () => {
+      start(2);
+      const enemy=game.objects.find(o=>o.type==='enemy');
+      const cage=game.objects.find(o=>o.type==='cage');
+      for(const o of [...game.groups,...game.objects])o.used=true;
+      game.speed=0;enemy.used=false;
+      game.world=enemy.z-10;game.x=enemy.x;targetX=enemy.x;
+      const hp=enemy.hp;update(.05);
+      const enemyFire=enemy.hp<hp && game.fireTargets.some(o=>o.kind==='enemy');
+      game.x=-enemy.x;targetX=game.x;update(.05);
+      const noAim=game.fireTargets.length===0 && squadFirePulse(0)===null;
+      enemy.used=true;cage.used=false;
+      game.world=cage.z-10;game.x=cage.x;targetX=cage.x;
+      const cageHp=cage.hp;update(.05);
+      const cageFire=cage.hp<cageHp && game.fireTargets.some(o=>o.kind==='cage');
+      state='boss';game.bossPhase=1;game.world=game.length-14;
+      game.x=0;targetX=0;const bossHp=game.bossHp;update(.05);
+      const bossFire=game.bossHp<bossHp && game.fireTargets.some(o=>o.kind==='boss');
+      game.elapsed=0;
+      const pulse=squadFirePulse(0);
+      ctx.fillStyle='#10232a';ctx.fillRect(0,0,W,H);
+      const before=canvas.toDataURL();drawSquadTracers(7);
+      const rendered=!!pulse && before!==canvas.toDataURL();
+      state='paused';const pause=squadFirePulse(0)===null;
+      start(1);const reset=game.fireTargets.length===0;
+      mainMenu();
+      return {enemyFire,noAim,cageFire,bossFire,rendered,pause,reset};
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -262,6 +290,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        fire = page.evaluate('__testLiveFire__()')
+        assert all(fire.values()), fire
         arrival=page.evaluate('__testBossArrival__()')
         assert all(arrival.values()), arrival
         page.evaluate('__testStart__(1)')
