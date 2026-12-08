@@ -848,6 +848,54 @@
     haze.addColorStop(0,'#ffffff00');haze.addColorStop(.56,night?'#a9bad012':'#e9dfc52b');haze.addColorStop(1,'#ffffff00');
     c.fillStyle=haze;c.fillRect(0,h*.32,w,h*.31);
   }
+  // Atmosphere is painted behind the bridge and all tactical silhouettes.
+  // Cached soft sprites avoid allocating gradients or particle objects per frame.
+  const atmosphereProfiles={
+    estuary:{color:'#c7dfd8',count:6,speed:.014,alpha:.14,kind:'mist'},
+    canyon:{color:'#e4b587',count:12,speed:.055,alpha:.24,kind:'dust'},
+    industry:{color:'#a9abb0',count:8,speed:.035,alpha:.17,kind:'smoke'},
+    night:{color:'#9bb8d1',count:5,speed:.009,alpha:.12,kind:'fog'}
+  };
+  const atmosphereSprites=new Map();
+  function atmosphereSprite(sector){
+    if(atmosphereSprites.has(sector))return atmosphereSprites.get(sector);
+    const art=document.createElement('canvas');art.width=128;art.height=64;
+    const c=art.getContext('2d'),g=c.createRadialGradient(64,32,1,64,32,32);
+    const color=atmosphereProfiles[sector].color;
+    g.addColorStop(0,color+'c0');g.addColorStop(.55,color+'55');g.addColorStop(1,color+'00');
+    c.save();c.translate(64,32);c.scale(2,1);c.translate(-64,-32);
+    c.fillStyle=g;c.fillRect(32,0,64,64);c.restore();
+    atmosphereSprites.set(sector,art);return art;
+  }
+  function atmosphereLayout(sector,time,mobile,reduced){
+    const p=atmosphereProfiles[sector],count=mobile?Math.ceil(p.count*.6):p.count;
+    const age=reduced?0:time;
+    const items=[];
+    for(let i=0;i<count;i++){
+      const side=i%2,phase=((i*.381966+age*p.speed)%1+1)%1;
+      let x=side?.72+phase*.28:.28-phase*.28,y=.36+((i*7)%5)*.021,w=.22,h=.075;
+      if(p.kind==='dust'){y=.30+((i*13)%7)*.024;w=.025+((i*3)%4)*.009;h=.006;}
+      else if(p.kind==='smoke'){
+        x=(side?.76:.095)+(side?-.06:.06)*phase;
+        y=.22-phase*.20;w=.05+phase*.11;h=.07+phase*.08;
+      }else if(p.kind==='fog'){y=.37+((i*7)%4)*.025;w=.28;h=.065;}
+      items.push({x,y,w,h,alpha:p.alpha*(p.kind==='smoke'?Math.sin(phase*Math.PI):.65+.35*Math.sin(phase*Math.PI))});
+    }
+    return items;
+  }
+  function drawAtmosphere(){
+    const sector=sceneryProfile(game?.n||1)[0],p=atmosphereProfiles[sector];
+    const items=atmosphereLayout(sector,game?.elapsed||0,W<=600,visualReducedMotion);
+    const sprite=atmosphereSprite(sector);
+    ctx.save();
+    // Keep the central skyline and the lower playable deck clear.
+    ctx.beginPath();ctx.rect(0,0,W*.35,H*.48);ctx.rect(W*.65,0,W*.35,H*.48);ctx.clip();
+    for(const a of items){
+      ctx.globalAlpha=a.alpha;
+      ctx.drawImage(sprite,(a.x-a.w/2)*W,(a.y-a.h/2)*H,a.w*W,a.h*H);
+    }
+    ctx.restore();
+  }
   function drawBackground(){
     const n=game?.n||1,key=n+':'+W+':'+H+':'+DPR;
     if(backdropKey!==key||!backdropCache){
@@ -1484,7 +1532,7 @@
       textDraw(f.txt,p.x,y,size,f.color);ctx.restore();
     }
   }
-  function drawWorld(dt){if(!game)return;ctx.save();if(screenShake>.1){ctx.translate((Math.random()-.5)*screenShake,(Math.random()-.5)*screenShake);screenShake*=.89;}drawBackground();drawBridge();const objs=[...game.groups,...game.objects,{type:'boss',z:game.length}].sort((a,b)=>b.z-a.z);for(const o of objs){if(o.type==='gate')drawGate(o);else if(o.type==='hazard')drawHazard(o);else if(o.type==='crate')drawCrate(o);else if(o.type==='enemy')drawEnemy(o);else if(o.type==='cage')drawCage(o);else if(o.type==='boss')drawBoss()}
+  function drawWorld(dt){if(!game)return;ctx.save();if(screenShake>.1){ctx.translate((Math.random()-.5)*screenShake,(Math.random()-.5)*screenShake);screenShake*=.89;}drawBackground();drawAtmosphere();drawBridge();const objs=[...game.groups,...game.objects,{type:'boss',z:game.length}].sort((a,b)=>b.z-a.z);for(const o of objs){if(o.type==='gate')drawGate(o);else if(o.type==='hazard')drawHazard(o);else if(o.type==='crate')drawCrate(o);else if(o.type==='enemy')drawEnemy(o);else if(o.type==='cage')drawCage(o);else if(o.type==='boss')drawBoss()}
     drawSquad();drawFloatingAndFx(dt);ctx.restore();updateWreckPreview();}
   function frame(ms){requestAnimationFrame(frame);const dt=Math.min((ms-last)/1000||0,.05);last=ms;t+=dt;update(dt);tickMusic();drawWorld(dt);} 
   // Offline builds remain playable. Only the two canonical HTTPS hosts may
