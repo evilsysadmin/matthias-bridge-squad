@@ -9,6 +9,22 @@ HTML = (ROOT / 'index.html').read_text(encoding='utf-8')
 TEST_HTML = HTML.replace(
     'mainMenu();requestAnimationFrame(frame);',
     '''mainMenu();
+    window.__testBridgeDepth__ = () => {
+      start(1);
+      const positions=bridgeSupportPositions(0),later=bridgeSupportPositions(3);
+      const anchored=positions.every(z=>z%22===0)&&later.every(z=>z%22===0);
+      const bounded=positions.length<=8&&later.length<=8;
+      const render=world=>{
+        game.world=world;ctx.fillStyle='#10232a';ctx.fillRect(0,0,W,H);
+        drawBackground();drawBridge();return canvas.toDataURL();
+      };
+      const first=render(0),next=render(3);
+      const moving=first!==next;
+      const before=projected(1.6,20);
+      drawBridge();const after=projected(1.6,20);
+      const stable=JSON.stringify(before)===JSON.stringify(after)&&game.world===3;
+      mainMenu();return {anchored,bounded,moving,stable};
+    };
     window.__testBridgeGrid__ = (world, step) => bridgeGrid(world, step);
     window.__testBridgePixels__ = () => {
       drawBackground();drawBridge();
@@ -392,6 +408,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        depth = page.evaluate('__testBridgeDepth__()')
+        assert all(depth.values()), depth
         score = page.evaluate('__testMusicScore__()')
         assert all(score.values()), score
         page.locator('.audio-settings summary').click()
