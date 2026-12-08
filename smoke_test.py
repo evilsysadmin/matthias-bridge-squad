@@ -259,6 +259,30 @@ TEST_HTML = HTML.replace(
       mainMenu();const hq=!!ui.modal.querySelector('.hq-commander .matthias-portrait svg');
       return {distinct,neutral,alert,reused,stern,reset,loss,hq};
     };
+    window.__testBossWreck__ = () => {
+      start(1);state='boss';game.world=game.length-14;game.bossPhase=1;
+      game.bossHp=.01;game.x=0;targetX=0;
+      // Use the real victory path with a disposable copy of campaign progress.
+      const saved=JSON.parse(JSON.stringify(progress));
+      const savedRaw=localStorage.getItem(PROGRESS_KEY);
+      const initialWins=progress.wins;
+      try{
+        update(.05);
+        const immediate=state==='won'&&progress.wins===initialWins+1&&game.bossHp===0;
+        const preview=document.querySelector('#wreckPreview');
+        drawWorld(0);const first=preview?.toDataURL();
+        t+=.7;drawWorld(0);const changed=first!==preview?.toDataURL();
+        t+=.8;drawWorld(0);const settled=game.bossPreviewDone;
+        update(.05);const once=progress.wins===initialWins+1;
+        start(1);const reset=game.bossDestroyedAt===null&&!game.bossPreviewDone;
+        mainMenu();
+        return {immediate,preview:!!preview,changed,settled,once,reset};
+      }finally{
+        progress=saved;
+        if(savedRaw===null)localStorage.removeItem(PROGRESS_KEY);else localStorage.setItem(PROGRESS_KEY,savedRaw);
+        mainMenu();
+      }
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -436,6 +460,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        wreck = page.evaluate('__testBossWreck__()')
+        assert all(wreck.values()), wreck
         portrait = page.evaluate('__testMatthiasPortrait__()')
         assert all(portrait.values()), portrait
         deployment = page.evaluate('__testDeployment__()')
