@@ -264,7 +264,9 @@ TEST_HTML = HTML.replace(
       game.bossHp=.01;game.x=0;targetX=0;
       // Use the real victory path with a disposable copy of campaign progress.
       const saved=JSON.parse(JSON.stringify(progress));
-      const savedRaw=localStorage.getItem(PROGRESS_KEY);
+      // set_content runs on an opaque origin: storage can be denied.
+      let savedRaw=null,storageAvailable=false;
+      try{savedRaw=localStorage.getItem(PROGRESS_KEY);storageAvailable=true;}catch{}
       const initialWins=progress.wins;
       try{
         update(.05);
@@ -279,7 +281,7 @@ TEST_HTML = HTML.replace(
         return {immediate,preview:!!preview,changed,settled,once,reset};
       }finally{
         progress=saved;
-        if(savedRaw===null)localStorage.removeItem(PROGRESS_KEY);else localStorage.setItem(PROGRESS_KEY,savedRaw);
+        if(storageAvailable){try{if(savedRaw===null)localStorage.removeItem(PROGRESS_KEY);else localStorage.setItem(PROGRESS_KEY,savedRaw);}catch{}}
         mainMenu();
       }
     };
