@@ -199,6 +199,22 @@ TEST_HTML = HTML.replace(
       mainMenu();
       return {silent,first,limited,metal,paused,muted,reset};
     };
+    window.__testMusicScore__ = () => {
+      const signatures=sectorScores.map((_,sector)=>JSON.stringify(Array.from({length:64},(_,i)=>musicPhrase(sector,i))));
+      const distinct=new Set(signatures).size===4;
+      const varied=JSON.stringify(musicPhrase(0,1))!==JSON.stringify(musicPhrase(0,65));
+      const valid=sectorScores.every((_,sector)=>Array.from({length:256},(_,i)=>musicPhrase(sector,i)).every(p=>p.duration>0 && [p.bass,p.melody,...p.chord].every(n=>n===null||Number.isFinite(n))));
+      const prev={...settings};settings.musicMuted=false;settings.musicVolume=.35;
+      start(1);const allowed=musicAllowed();
+      settings.muted=true;const independent=musicAllowed();
+      settings.musicMuted=true;const muted=!musicAllowed();
+      settings.musicMuted=false;settings.musicVolume=0;const zero=!musicAllowed();
+      settings.musicVolume=.35;state='paused';const pause=!musicAllowed();
+      state='auth-blocked';const auth=!musicAllowed();
+      stopMusic();const stopped=musicSector===-1&&musicBeat===0&&musicVoices.size===0;
+      Object.assign(settings,prev);mainMenu();
+      return {distinct,varied,valid,allowed,independent,muted,zero,pause,auth,stopped};
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -376,6 +392,16 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        score = page.evaluate('__testMusicScore__()')
+        assert all(score.values()), score
+        page.locator('.audio-settings summary').click()
+        page.locator('[data-audio="musicMuted"]').check()
+        assert not page.locator('[data-audio="muted"]').is_checked()
+        page.locator('[data-audio="musicMuted"]').uncheck()
+        page.locator('#musicVolume').fill('42')
+        assert page.locator('#sfxVolume').input_value() == '70'
+        page.locator('#musicVolume').fill('35')
+        page.locator('.audio-settings summary').click()
         combat_sound = page.evaluate('__testCombatSound__()')
         assert all(combat_sound.values()), combat_sound
         field_art = page.evaluate('__testFieldArt__()')
