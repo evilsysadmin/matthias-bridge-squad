@@ -731,9 +731,9 @@
     }
     game.peak=Math.max(game.peak,game.troops);const cue=combatSoundCue();if(cue)audio(cue);hudUpdate();
   }
-  const poly=(p,color,stroke)=>{ctx.beginPath();ctx.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)ctx.lineTo(p[i][0],p[i][1]);ctx.closePath();ctx.fillStyle=color;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.stroke()}};
-  function roundRect(x,y,w,h,r,color){if(w<=0||h<=0)return;ctx.beginPath();ctx.roundRect(x,y,w,h,Math.min(r,w/2,h/2));ctx.fillStyle=color;ctx.fill();}
-  function line(x,y,x2,y2,color,width=1){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x2,y2);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();}
+  const poly=(p,color,stroke,target=ctx)=>{target.beginPath();target.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)target.lineTo(p[i][0],p[i][1]);target.closePath();target.fillStyle=color;target.fill();if(stroke){target.strokeStyle=stroke;target.stroke()}};
+  function roundRect(x,y,w,h,r,color,target=ctx){if(w<=0||h<=0)return;target.beginPath();target.roundRect(x,y,w,h,Math.min(r,w/2,h/2));target.fillStyle=color;target.fill();}
+  function line(x,y,x2,y2,color,width=1,target=ctx){target.beginPath();target.moveTo(x,y);target.lineTo(x2,y2);target.strokeStyle=color;target.lineWidth=width;target.stroke();}
   function textDraw(s,x,y,size,color='#f5fff2',align='center',weight=900){ctx.font=`${weight} ${size}px system-ui,-apple-system,sans-serif`;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillStyle=color;ctx.fillText(String(s),x,y)}
   const skyPal=()=>game?.theme||stageThemes[0];
   function projected(x,z,up=0){const dz=z-(game?.world||0),depth=1/(1+Math.max(-5,dz)*.042),horizon=H*.31,base=H*.86,scale=Math.min(W*.115,H*.145);return{x:W*.5+x*scale*depth,y:horizon+(base-horizon)*depth-up*(H*.13)*depth,p:depth,dz};}
@@ -919,27 +919,28 @@
     for(let z=bridgeGrid(world,22,145);z>world-5;z-=22)positions.push(z);
     return positions;
   }
-  function drawBridgeSupports(world,sector){
+  function drawBridgeSupports(world,sector,target=ctx){
     for(const z of bridgeSupportPositions(world)){
       const a=projected(-4.48,z,-.20),b=projected(4.48,z,-.20);
       for(const side of [-1,1]){
         const top=side<0?a:b;
         const foot=projected(side*4.82,z,-1.85);
         const width=Math.max(1,13*top.p);
-        poly([[top.x-width,top.y],[top.x+width,top.y],[foot.x+width*.73,foot.y],[foot.x-width*.73,foot.y]],'#283b40');
-        line(top.x-width*.6,top.y,foot.x-width*.6,foot.y,'#71848272',Math.max(.7,3*top.p));
+        poly([[top.x-width,top.y],[top.x+width,top.y],[foot.x+width*.73,foot.y],[foot.x-width*.73,foot.y]],'#283b40',undefined,target);
+        line(top.x-width*.6,top.y,foot.x-width*.6,foot.y,'#71848272',Math.max(.7,3*top.p),target);
         if(sector!=='canyon'){
-          ctx.save();ctx.globalAlpha=.30;
+          target.save();target.globalAlpha=.30;
           const ripple=projected(side*4.82,z,-1.85);
           const r=Math.max(1,25*top.p);
-          ctx.strokeStyle='#b4c9bd';ctx.lineWidth=Math.max(.6,1.3*top.p);
-          ctx.beginPath();ctx.ellipse(ripple.x,ripple.y,r,r*.18,0,0,Math.PI*2);ctx.stroke();ctx.restore();
+          target.strokeStyle='#b4c9bd';target.lineWidth=Math.max(.6,1.3*top.p);
+          target.beginPath();target.ellipse(ripple.x,ripple.y,r,r*.18,0,0,Math.PI*2);target.stroke();target.restore();
         }
       }
     }
   }
-  function drawBridge(){
-    const world=game.world,near=world-5,far=world+150;
+  function paintBridgeDeck(world,sector,target=ctx){
+    const near=world-5,far=world+150;
+    const shape=(points,color)=>poly(points,color,undefined,target);
     const quad=(left,right,z1,z0,up=0)=>{
       const a=projected(left,z1,up),b=projected(right,z1,up),
         c=projected(right,z0,up),d=projected(left,z0,up);
@@ -947,32 +948,17 @@
     };
     const stroke=(x,z,x2,z2,color,width,up=0,up2=up)=>{
       const a=projected(x,z,up),b=projected(x2,z2,up2);
-      line(a.x,a.y,b.x,b.y,color,Math.max(.7,width*Math.max(a.p,b.p)));
+      line(a.x,a.y,b.x,b.y,color,Math.max(.7,width*Math.max(a.p,b.p)),target);
     };
-    // Each sector has its own terrain below the bridge, with a quiet
-    // foreground palette so hazards and the squad remain readable.
-    const [sector,,,,waterTop,waterBottom]=sceneryProfile(game.n);
-    const water=ctx.createLinearGradient(0,H*.48,0,H);
-    water.addColorStop(0,waterTop);water.addColorStop(1,waterBottom);
-    ctx.fillStyle=water;ctx.fillRect(0,H*.48,W,H*.52);
-    for(let i=0;i<24;i++){
-      const y=H*(.49+i*.021),p=(y/H-.47)/.53;
-      const shift=Math.sin(i*2.7+(visualReducedMotion||sector==='canyon'?0:t*.42))*W*.035;
-      const length=W*(.025+p*.10);
-      for(const side of [-1,1]){
-        const x=W*(side<0?.12:.88)+shift+Math.sin(i*5.31)*W*.07;
-        line(x-length/2,y,x+length/2,y,sector==='canyon'?'#d6b38d25':i%3===0?'#d7c5a644':'#8ebbb62a',Math.max(.7,p*2));
-      }
-    }
-    drawBridgeSupports(world,sector);
+    drawBridgeSupports(world,sector,target);
     // Continuous deck, dark sidewalls and raised steel edge strips.
-    poly(quad(-4.52,4.52,far,near,-.20),'#31484c');
-    poly(quad(-4.25,4.25,far,near),'#8f9188');
+    shape(quad(-4.52,4.52,far,near,-.20),'#31484c');
+    shape(quad(-4.25,4.25,far,near),'#8f9188');
     for(let z=bridgeGrid(world,4);z>near;z-=4){
       const z0=Math.max(near,z-4),index=Math.floor(z/4);
-      poly(quad(-4.25,4.25,z,z0),index%2===0?'#b7b3a5':'#aaa99c');
-      poly(quad(-4.25,-3.85,z,z0),'#798985');
-      poly(quad(3.85,4.25,z,z0),'#798985');
+      shape(quad(-4.25,4.25,z,z0),index%2===0?'#b7b3a5':'#aaa99c');
+      shape(quad(-4.25,-3.85,z,z0),'#798985');
+      shape(quad(3.85,4.25,z,z0),'#798985');
       stroke(-3.85,z,3.85,z,'#616d687d',1.8);
       stroke(-3.85,z-.13,3.85,z-.13,'#e4ded04c',1);
       if(index%2===0)stroke(0,z-.7,0,Math.max(z0,z-2.6),'#f4e3b59c',3);
@@ -980,14 +966,14 @@
       // drawn through a gate or on the squad's lane.
       for(const side of [-1,1]){
         const left=side<0?-4.22:3.90,right=side<0?-3.90:4.22;
-        poly(quad(left,right,z-.18,Math.max(z0,z-.58)),index%2===0?'#d9bc7590':'#485e5c90');
+        shape(quad(left,right,z-.18,Math.max(z0,z-.58)),index%2===0?'#d9bc7590':'#485e5c90');
         if(index%3===0)stroke(side*4.06,z-.85,side*4.06,Math.max(z0,z-2.55),'#d0dbca65',2.2);
       }
       if(index%3===0){
         for(const side of [-1,1]){
           const a=projected(side*3.99,z-.6);
-          ctx.fillStyle='#414f50';ctx.beginPath();
-          ctx.ellipse(a.x,a.y,Math.max(.8,2.4*a.p),Math.max(.65,1.3*a.p),0,0,Math.PI*2);ctx.fill();
+          target.fillStyle='#414f50';target.beginPath();
+          target.ellipse(a.x,a.y,Math.max(.8,2.4*a.p),Math.max(.65,1.3*a.p),0,0,Math.PI*2);target.fill();
         }
       }
     }
@@ -1002,14 +988,55 @@
         stroke(side*4.48,z,side*4.48,z,'#385457',9,0,1.53);
         stroke(side*4.48,z,side*4.48,z,'#a5b6a8',3,0,1.53);
         const cap=projected(side*4.48,z,1.55);
-        roundRect(cap.x-4*cap.p,cap.y-2*cap.p,8*cap.p,4*cap.p,1.5*cap.p,'#d7ba82');
+        roundRect(cap.x-4*cap.p,cap.y-2*cap.p,8*cap.p,4*cap.p,1.5*cap.p,'#d7ba82',target);
         if(Math.round(z/11)%2===0){
           const lamp=projected(side*4.48,z,1.35);
           const color=sector==='night'?'#ffdb98':'#d6d1b3';
-          roundRect(lamp.x-3*lamp.p,lamp.y-2.5*lamp.p,6*lamp.p,5*lamp.p,1.2*lamp.p,color);
+          roundRect(lamp.x-3*lamp.p,lamp.y-2.5*lamp.p,6*lamp.p,5*lamp.p,1.2*lamp.p,color,target);
         }
       }
     }
+  }
+  // One strip and one transparent deck surface; replace rather than accumulate.
+  // Cache the deck only after the world stops advancing (boss, pause, HQ).
+  // Moving runs still paint exact world-space geometry every frame.
+  let bridgeWaterCache=null,bridgeWaterKey='',bridgeDeckCache=null,bridgeDeckKey='',bridgePreviousKey='';
+  function bridgeWaterStrip(top,bottom){
+    const height=Math.max(1,Math.round(H*.52*DPR)),key=height+':'+top+':'+bottom;
+    if(bridgeWaterKey!==key||!bridgeWaterCache){
+      const art=document.createElement('canvas');art.width=1;art.height=height;
+      const g=art.getContext('2d'),gradient=g.createLinearGradient(0,0,0,height);
+      gradient.addColorStop(0,top);gradient.addColorStop(1,bottom);
+      g.fillStyle=gradient;g.fillRect(0,0,1,height);bridgeWaterCache=art;bridgeWaterKey=key;
+    }
+    return bridgeWaterCache;
+  }
+  function bridgeGeometryKey(world,sector){
+    return [world,sector,W,H,DPR].join(':');
+  }
+  function drawBridge(){
+    const world=game.world;
+    // Each sector has its own terrain below the bridge, with a quiet
+    // foreground palette so hazards and the squad remain readable.
+    const [sector,,,,waterTop,waterBottom]=sceneryProfile(game.n);
+    ctx.drawImage(bridgeWaterStrip(waterTop,waterBottom),0,H*.48,W,H*.52);
+    for(let i=0;i<24;i++){
+      const y=H*(.49+i*.021),p=(y/H-.47)/.53;
+      const shift=Math.sin(i*2.7+(visualReducedMotion||sector==='canyon'?0:t*.42))*W*.035;
+      const length=W*(.025+p*.10);
+      for(const side of [-1,1]){
+        const x=W*(side<0?.12:.88)+shift+Math.sin(i*5.31)*W*.07;
+        line(x-length/2,y,x+length/2,y,sector==='canyon'?'#d6b38d25':i%3===0?'#d7c5a644':'#8ebbb62a',Math.max(.7,p*2));
+      }
+    }
+    const key=bridgeGeometryKey(world,sector);
+    if(key!==bridgePreviousKey){bridgePreviousKey=key;paintBridgeDeck(world,sector);return;}
+    if(key!==bridgeDeckKey||!bridgeDeckCache){
+      const art=document.createElement('canvas');art.width=canvas.width;art.height=canvas.height;
+      const target=art.getContext('2d');target.setTransform(DPR,0,0,DPR,0,0);
+      paintBridgeDeck(world,sector,target);bridgeDeckCache=art;bridgeDeckKey=key;
+    }
+    ctx.drawImage(bridgeDeckCache,0,0,W,H);
   }
   // Gate advice always uses the same outcome calculation as the crossing.
   // The hologram is decorative; it cannot change the gate or its hitbox.
