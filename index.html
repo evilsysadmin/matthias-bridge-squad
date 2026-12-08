@@ -136,6 +136,11 @@
       .hud-bossbar[data-intro="true"]{animation:arrival-reveal .25s ease-out both}
       @keyframes arrival-reveal{from{opacity:.65}to{opacity:1}}
     }
+    .audio-settings{margin:12px 0;text-align:left}
+    .audio-settings summary{cursor:pointer;color:#c5e1d3;font-size:12px;font-weight:800}
+    .audio-channel{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;margin:10px 0;color:#d9e8dc;font-size:12px}
+    .audio-channel input[type="range"]{width:100%;min-width:0;accent-color:#b6d79d;grid-column:1/-1}
+    .audio-channel label{display:flex;align-items:center;gap:5px}
   </style>
 </head>
 <body>
@@ -149,7 +154,7 @@
       <div class="stat soldiers"><span class="value" id="soldierCount">8</span><span class="label">TROPAS</span></div>
       <div class="stat attack"><span class="value" id="attackValue">1.0×</span><span class="label">ATAQUE</span></div>
     </div>
-    <div class="actions"><button class="iconbtn" id="muteBtn" title="Silenciar audio (M)" aria-label="Silenciar audio" aria-pressed="false">♪</button><button class="iconbtn" id="pauseBtn" title="Pausa (P)" aria-label="Pausar">Ⅱ</button></div>
+    <div class="actions"><button class="iconbtn" id="muteBtn" title="Silenciar efectos (M)" aria-label="Silenciar efectos" aria-pressed="false">♪</button><button class="iconbtn" id="pauseBtn" title="Pausa (P)" aria-label="Pausar">Ⅱ</button></div>
     <div class="hud-route"><span>AVANCE</span><div class="progress" role="progressbar" aria-label="Progreso de nivel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="bar" id="progressBar"></div></div><span id="routePercent">0%</span></div>
     <div class="hud-bossbar" id="hudBossBar" hidden><div class="boss-arrival-tag" id="bossArrivalTag" aria-live="polite"></div><div class="bossbar-caption"><span id="hudBossName"></span><span id="hudBossPercent">100%</span></div><div class="bossbar-track" role="progressbar" aria-label="Blindaje del jefe" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="bossbar-fill" id="hudBossFill"></div></div></div>
   </div>
@@ -180,7 +185,9 @@
     return {unlocked:clamp(Number(rawProgress.unlocked)||1,1,12),stars:Array.from({length:12},(_,i)=>clamp(Number(rawProgress.stars?.[i])||0,0,3)),best:Array.from({length:12},(_,i)=>Math.max(0,Number(rawProgress.best?.[i])||0)),wins:Math.max(0,Number(rawProgress.wins)||0)};
   };
   let progress=loadProgress();
-  let settings=safeRead(SETTINGS_KEY,{muted:false});settings.muted=!!settings.muted;
+  let settings=safeRead(SETTINGS_KEY,{muted:false});settings.muted=!!settings.muted;settings.musicMuted=!!settings.musicMuted;
+  const volumeSetting=(v,fallback)=>typeof v==='number'&&Number.isFinite(v)?Math.max(0,Math.min(1,v)):fallback;
+  settings.sfxVolume=volumeSetting(settings.sfxVolume,.70);settings.musicVolume=volumeSetting(settings.musicVolume,.35);
   const stageNames=['El primer puente','Reclutas bajo fuego','Operación Multiplica','El cañón del cobre','Salvar al héroe','La doble emboscada','Sector Escarlata','El puente estrecho','Carga de los veteranos','Lluvia de metralla','Fortaleza de hierro','El juicio de Matthias'];
   const bossNames=['SARGENTO CHATARRA','CAPITÁN GRUÑÓN','MAYOR OXIDADO','BARÓN DE ACERO','GENERAL PLANCHADOR','DUQUE DEL CAÑÓN','LA APISONADORA','COLOSO DEL PUENTE','MARISCAL RUIDOSO','EL DEMOLEDOR','TITÁN DE ACERO','EL GRAN CABRONAZO'];
   const stageThemes=[['#2a6a78','#e3ad78','#446c68'],['#306577','#d3b08a','#4b7670'],['#48678d','#e4a6a4','#556d89'],['#785d6d','#f4c47e','#6f6574'],['#39627a','#e7c18a','#456b7b'],['#315772','#d18e83','#4a5d80'],['#654e70','#efa38d','#5d5b7d'],['#446578','#f3cc9e','#3b6c6f'],['#575b70','#f5bd83','#657a74'],['#6b526c','#e7a6a5','#53677f'],['#33566a','#d9b58d','#496a81'],['#443f64','#f2ac7f','#665476']];
@@ -286,8 +293,15 @@
       paintScenery(canvas.getContext('2d'),Number(canvas.dataset.scenery),canvas.width,canvas.height);
     }
   }
+  function audioSettingsMarkup(){
+    return `<details class="audio-settings"><summary>Sonido y música</summary>
+      <div class="audio-channel"><label for="sfxVolume">Efectos</label><label><input type="checkbox" data-audio="muted" ${settings.muted?'checked':''}> Silenciar</label>
+      <input id="sfxVolume" data-audio="sfxVolume" aria-label="Volumen de efectos" type="range" min="0" max="100" value="${Math.round(settings.sfxVolume*100)}"></div>
+      <div class="audio-channel"><label for="musicVolume">Música ambiental</label><label><input type="checkbox" data-audio="musicMuted" ${settings.musicMuted?'checked':''}> Silenciar</label>
+      <input id="musicVolume" data-audio="musicVolume" aria-label="Volumen de música" type="range" min="0" max="100" value="${Math.round(settings.musicVolume*100)}"></div></details>`;
+  }
   function mainMenu(){
-    state='menu';game=makeGame(selectedStage);ui.hud.hidden=true;
+    stopMusic();state='menu';game=makeGame(selectedStage);ui.hud.hidden=true;
     const n=selectedStage,sector=sectorNames[Math.floor((n-1)/3)],summary=campaignSummary();
     showScreen(`<div class="hq-top"><p class="eyebrow">SHADOWOPS · CUARTEL DE OPERACIONES</p><span class="hq-id">MBS / CAMPAÑA 01</span></div>
       <div class="hq-grid"><div class="hq-title"><h1>MATTHIAS<br><em>BRIDGE</em> SQUAD</h1><p>Un ejército de peones. Una misión. Y un comandante que no admite excusas.</p></div>
@@ -297,7 +311,7 @@
       <div class="hq-stats" aria-label="Progreso de campaña"><div class="hq-stat"><b>${summary.cleared}/12</b><span>Misiones</span></div><div class="hq-stat"><b>${summary.stars}/36</b><span>Estrellas</span></div><div class="hq-stat"><b>${summary.wins}</b><span>Victorias</span></div></div>
       <div class="hq-actions">${btn('play','DESPLEGAR · NIVEL '+missionNumber(n)+' →')}${btn('levels','Mapa de campaña','secondary')}</div>${signoutLink()}
       <details class="hq-controls"><summary>Controles y órdenes de Matthias</summary><p>Mueve el ratón, arrastra o usa <span class="key">A</span> / <span class="key">D</span>. Disparo automático. Esquiva las marcas rojas y dispara al jefe desde el centro.</p></details>
-      <div class="hq-footer">DISCIPLINA PRUSIANA · NINGÚN PEÓN SE QUEDA ATRÁS</div>`);
+      ${audioSettingsMarkup()}<div class="hq-footer">DISCIPLINA PRUSIANA · NINGÚN PEÓN SE QUEDA ATRÁS</div>`);
     paintMenuLandscapes();
   }
   function levelsMenu(){
@@ -318,7 +332,7 @@
       <div class="hq-actions">${btn('play','INICIAR OPERACIÓN →')}${btn('menu','← Volver al cuartel','secondary')}</div><div class="hq-footer"><button class="mutedlink" data-action="reset">Borrar progreso local</button></div>`);
     paintMenuLandscapes();
   }
-  function pauseMenu(){state='paused';showScreen(`<p class="eyebrow">ALTO EL FUEGO</p><h2>Operación en pausa</h2><p>Matthias te concede cinco segundos de descanso. No te acostumbres.</p>${btn('resume','REANUDAR OPERACIÓN →')}${btn('retry','Reiniciar nivel','secondary')}${btn('menu','Abandonar al cuartel','secondary')}${signoutLink()}`);}
+  function pauseMenu(){stopMusic();state='paused';showScreen(`<p class="eyebrow">ALTO EL FUEGO</p><h2>Operación en pausa</h2><p>Matthias te concede cinco segundos de descanso. No te acostumbres.</p>${btn('resume','REANUDAR OPERACIÓN →')}${btn('retry','Reiniciar nivel','secondary')}${btn('menu','Abandonar al cuartel','secondary')}${audioSettingsMarkup()}${signoutLink()}`);}
   function missionDebrief(won){
     const n=game.n,target=survivorStarTarget(n);
     const awards=[
@@ -332,7 +346,7 @@
       seconds:Math.max(0,Math.floor(game.elapsed))};
   }
   function endMenu(won){
-    state=won?'won':'lost';
+    stopMusic();state=won?'won':'lost';
     const report=missionDebrief(won),{n,stars,points}=report;
     if(won){
       progress.stars[n-1]=Math.max(stars,progress.stars[n-1]);
@@ -354,8 +368,15 @@
       <div class="debrief-quote"><p><b>Matthias:</b> ${verdict}</p></div>
       <div class="debrief-actions">${won&&n<12?btn('next',`SIGUIENTE NIVEL ${missionNumber(n+1)} →`):btn('retry',won?'REPETIR NIVEL →':'REINTENTAR →')}${won&&n<12?btn('retry','Rejugar este nivel','secondary'):''}${btn('levels','Elegir nivel','secondary')}${btn('menu','Volver al cuartel','secondary')}</div></div>`);
   }
+  ui.modal.addEventListener('input',e=>{
+    const key=e.target.dataset.audio;if(!['muted','musicMuted','sfxVolume','musicVolume'].includes(key))return;
+    settings[key]=e.target.type==='checkbox'?e.target.checked:volumeSetting(Number(e.target.value)/100,0);
+    save(SETTINGS_KEY,settings);applyMute();applyMusicVolume();hudUpdate();
+    if(settings.musicMuted||settings.musicVolume===0)stopMusic();
+    else if(key==='musicMuted'||key==='musicVolume')unlockMusic();
+  });
   ui.modal.addEventListener('click',e=>{const b=e.target.closest('button[data-action]');if(!b||b.disabled)return;const action=b.dataset.action; audio('tap');if(action==='menu')mainMenu();else if(action==='levels')levelsMenu();else if(action==='pick'){selectedStage=Number(b.dataset.level);levelsMenu();}else if(action==='play'||action==='retry'){start(selectedStage)}else if(action==='next'){selectedStage=Math.min(12,game.n+1);start(selectedStage)}else if(action==='resume'){state=game.bossPhase?'boss':'playing';hideScreen()}else if(action==='reset'){if(confirm('¿Borrar estrellas y niveles desbloqueados de este navegador?')){progress={unlocked:1,stars:Array(12).fill(0),best:Array(12).fill(0),wins:0};selectedStage=1;save(PROGRESS_KEY,progress);levelsMenu();}}});
-  function start(n){selectedStage=n;game=makeGame(n);fx=[];floats=[];targetX=game.x;keys.clear();state='playing';hideScreen();ui.stage.textContent=String(n).padStart(2,'0');say(`<b>Matthias:</b> ${['¡En formación, zopencos!','Que nadie se quede atrás.','Mis peones valen más que vuestra dignidad.','El puente es mío. Solo falta tomarlo.'][n%4]}`,4);hudUpdate();audio('start');canvas.focus({preventScroll:true});}
+  function start(n){stopMusic();selectedStage=n;game=makeGame(n);fx=[];floats=[];targetX=game.x;keys.clear();state='playing';hideScreen();ui.stage.textContent=String(n).padStart(2,'0');say(`<b>Matthias:</b> ${['¡En formación, zopencos!','Que nadie se quede atrás.','Mis peones valen más que vuestra dignidad.','El puente es mío. Solo falta tomarlo.'][n%4]}`,4);hudUpdate();audio('start');unlockMusic();canvas.focus({preventScroll:true});}
   function say(html,seconds=2.7){toastMessage=html;toastUntil=t+seconds;ui.toastText.innerHTML=html;ui.toast.hidden=false;}
   function hudUpdate(){if(!game)return;ui.count.textContent=game.troops;ui.atk.textContent=game.attack.toFixed(1)+'×';const p=clamp(game.world/(game.length-14)*100,0,100);ui.prog.style.width=p.toFixed(1)+'%';ui.progress.setAttribute('aria-valuenow',Math.round(p));ui.routePercent.textContent=Math.round(p)+'%';const inBoss=state==='boss';ui.bossBar.hidden=!inBoss;updateBossArrival();if(inBoss){const hp=Math.round(clamp(game.bossHp/game.bossHP,0,1)*100);ui.bossName.textContent=game.boss;ui.bossPercent.textContent=hp+'%';ui.bossFill.style.width=hp+'%';ui.bossTrack.setAttribute('aria-valuenow',hp);}ui.guard.hidden=!game.heroGuard;const preview=nextGateForecast();ui.gate.hidden=!preview;if(preview){if(ui.gate.textContent!==preview.label)ui.gate.textContent=preview.label;ui.gate.dataset.best=preview.best;}else delete ui.gate.dataset.best;const threat=sentryDirective();ui.threat.hidden=!threat;if(threat&&ui.threat.textContent!==threat)ui.threat.textContent=threat;const boss=bossDirective();ui.boss.hidden=!boss;if(boss){if(ui.boss.textContent!==boss.label)ui.boss.textContent=boss.label;ui.boss.dataset.kind=boss.kind;}else delete ui.boss.dataset.kind;ui.hud.dataset.alert=String(!!threat||boss?.kind==='danger');ui.toast.hidden=t>toastUntil;ui.mute.textContent=settings.muted?'♩':'♫';ui.mute.setAttribute('aria-pressed',String(settings.muted));}
   // Lightweight original synthesized effects. No downloads or game RNG.
@@ -367,7 +388,7 @@
     if(!Ctor)return null;
     if(!audioCtx)audioCtx=new Ctor();
     if(!audioMaster){
-      audioMaster=audioCtx.createGain();audioMaster.gain.value=settings.muted?0:.55;
+      audioMaster=audioCtx.createGain();audioMaster.gain.value=settings.muted?0:.55*settings.sfxVolume;
       const compressor=audioCtx.createDynamicsCompressor();
       compressor.threshold.value=-16;compressor.ratio.value=5;
       audioMaster.connect(compressor);compressor.connect(audioCtx.destination);
@@ -375,7 +396,7 @@
     return audioMaster;
   }
   function applyMute(){
-    if(audioMaster&&audioCtx)audioMaster.gain.setTargetAtTime(settings.muted?0:.55,audioCtx.currentTime,.015);
+    if(audioMaster&&audioCtx)audioMaster.gain.setTargetAtTime(settings.muted?0:.55*settings.sfxVolume,audioCtx.currentTime,.015);
   }
   function soundVoice(source,duration,volume,filter=null,delay=0){
     if(activeVoices>=AUDIO_VOICE_LIMIT){source.disconnect();if(filter)filter.disconnect();return false;}
@@ -434,6 +455,70 @@
       }
     }catch{}
   }
+  // Four original modal scores; 16-bar harmonic plans, with phrase
+  // variations over four cycles. Scheduling uses the audio clock, not RNG.
+  const sectorScores=[
+    {beat:.78,root:45,mode:[0,2,3,5,7,9,10],plan:[0,5,3,4,0,2,5,4,0,3,6,4,5,3,4,0]},
+    {beat:.68,root:43,mode:[0,1,3,5,7,8,10],plan:[0,1,0,4,5,1,3,0,0,6,1,4,3,5,1,0]},
+    {beat:.62,root:40,mode:[0,2,3,5,7,8,10],plan:[0,0,5,4,0,3,6,4,5,5,0,4,3,6,4,0]},
+    {beat:.86,root:47,mode:[0,2,3,5,7,9,10],plan:[0,3,5,2,0,6,3,4,5,2,6,0,3,5,4,0]}
+  ];
+  let musicBus=null,musicSector=-1,musicBeat=0,musicNext=0;
+  const musicVoices=new Set();
+  function scoreNote(profile,degree,octave=0){
+    const len=profile.mode.length;
+    return profile.root+profile.mode[((degree%len)+len)%len]+12*(Math.floor(degree/len)+octave);
+  }
+  function musicPhrase(sector,beat){
+    const p=sectorScores[sector],bar=Math.floor(beat/4),step=beat%4;
+    const chord=p.plan[bar%p.plan.length],variation=Math.floor(bar/p.plan.length)%4;
+    const melody=[[4,2,5,1],[2,5,3,6],[5,3,1,4],[1,4,6,2]][variation];
+    return {duration:p.beat,bass:step===0?scoreNote(p,chord,-1):null,
+      chord:step===0?[0,2,4,6].map(d=>scoreNote(p,chord+d)):[],
+      melody:step===1||step===3?scoreNote(p,chord+melody[(step+bar)%4],1):null};
+  }
+  function musicAllowed(){
+    return !!game&&['playing','boss'].includes(state)&&!document.hidden&&!settings.musicMuted&&settings.musicVolume>0;
+  }
+  function unlockMusic(){
+    if(settings.musicMuted||settings.musicVolume===0)return;
+    try{if(audioOutput()&&audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});}catch{}
+  }
+  function applyMusicVolume(){
+    if(musicBus&&audioCtx)musicBus.gain.setTargetAtTime(settings.musicMuted?0:settings.musicVolume*.22,audioCtx.currentTime,.04);
+  }
+  function stopMusic(){
+    for(const voice of musicVoices){try{voice.stop();}catch{}}
+    musicVoices.clear();musicSector=-1;musicBeat=0;musicNext=0;
+  }
+  function musicTone(note,when,duration,volume,type='sine'){
+    if(musicVoices.size>=20)return;
+    const o=audioCtx.createOscillator(),gain=audioCtx.createGain();
+    o.type=type;o.frequency.value=440*2**((note-69)/12);
+    gain.gain.setValueAtTime(.0001,when);
+    gain.gain.exponentialRampToValueAtTime(volume,when+Math.min(.18,duration*.20));
+    gain.gain.exponentialRampToValueAtTime(.0001,when+duration);
+    o.connect(gain);gain.connect(musicBus);musicVoices.add(o);
+    o.onended=()=>{musicVoices.delete(o);o.disconnect();gain.disconnect();};
+    try{o.start(when);o.stop(when+duration+.01);}catch(e){o.onended();throw e;}
+  }
+  function tickMusic(){
+    if(!musicAllowed()){if(musicSector!==-1)stopMusic();return;}
+    if(!audioCtx||audioCtx.state!=='running')return;
+    try{
+      if(!musicBus){musicBus=audioCtx.createGain();musicBus.gain.value=settings.musicVolume*.22;musicBus.connect(audioCtx.destination);}
+      const sector=Math.floor((game.n-1)/3),now=audioCtx.currentTime;
+      if(sector!==musicSector){stopMusic();musicSector=sector;musicNext=now+.04;}
+      if(musicNext<now-.2)musicNext=now+.04;
+      if(musicNext>now+.10)return;
+      const phrase=musicPhrase(sector,musicBeat++),when=Math.max(now+.01,musicNext),d=phrase.duration;
+      if(phrase.bass!==null)musicTone(phrase.bass,when,d*3.6,.09,'triangle');
+      for(const note of phrase.chord)musicTone(note,when,d*3.8,.035);
+      if(phrase.melody!==null)musicTone(phrase.melody,when,d*1.35,.055,'triangle');
+      musicNext=when+d;
+    }catch{stopMusic();}
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopMusic();});
   function combatSoundCue(){
     if(!game||!['playing','boss'].includes(state)||!game.fireTargets.length||game.elapsed<game.nextFireSoundAt)return null;
     game.nextFireSoundAt=game.elapsed+.18;
@@ -1251,7 +1336,7 @@
   }
   function drawWorld(dt){if(!game)return;ctx.save();if(screenShake>.1){ctx.translate((Math.random()-.5)*screenShake,(Math.random()-.5)*screenShake);screenShake*=.89;}drawBackground();drawBridge();const objs=[...game.groups,...game.objects,{type:'boss',z:game.length}].sort((a,b)=>b.z-a.z);for(const o of objs){if(o.type==='gate')drawGate(o);else if(o.type==='hazard')drawHazard(o);else if(o.type==='crate')drawCrate(o);else if(o.type==='enemy')drawEnemy(o);else if(o.type==='cage')drawCage(o);else if(o.type==='boss')drawBoss()}
     drawSquad();drawFloatingAndFx(dt);ctx.restore();}
-  function frame(ms){requestAnimationFrame(frame);const dt=Math.min((ms-last)/1000||0,.05);last=ms;t+=dt;update(dt);drawWorld(dt);} 
+  function frame(ms){requestAnimationFrame(frame);const dt=Math.min((ms-last)/1000||0,.05);last=ms;t+=dt;update(dt);tickMusic();drawWorld(dt);} 
   // Offline builds remain playable. Only the two canonical HTTPS hosts may
   // request an edge-verified account and use a per-user campaign save; each
   // host is pinned to its own ShadowOps ID environment (never cross-env).
