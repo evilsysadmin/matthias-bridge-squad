@@ -174,6 +174,18 @@
     .graphics-setting select{min-width:0;max-width:65%;background:#102732;color:#e0efde;border:1px solid #8eaaa5;border-radius:6px;padding:7px;font:inherit}
     .hud .stat.soldiers[data-change="loss"] .value{color:#ffaaa0;text-shadow:0 0 8px #f67b6544}
     .hud .stat.soldiers[data-change="gain"] .value{color:#dfff9c;text-shadow:0 0 8px #a6e87444}
+    .deployment-strip[data-sector="estuary"],.sector-handoff[data-sector="estuary"]{--sector-accent:#a3d8c9}
+    .deployment-strip[data-sector="canyon"],.sector-handoff[data-sector="canyon"]{--sector-accent:#e8bc83}
+    .deployment-strip[data-sector="industry"],.sector-handoff[data-sector="industry"]{--sector-accent:#eca288}
+    .deployment-strip[data-sector="night"],.sector-handoff[data-sector="night"]{--sector-accent:#b2c7ee}
+    .deployment-strip[data-sector]{border-left:3px solid var(--sector-accent)}
+    .deployment-strip[data-handoff="true"] .deployment-kicker{color:var(--sector-accent)}
+    .sector-handoff{position:relative;overflow:hidden;min-height:84px;border:1px solid #879e9766;border-left:3px solid var(--sector-accent);border-radius:8px;text-align:left;background:#172b35}
+    .sector-handoff .mission-landscape{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.65}
+    .sector-handoff-copy{position:relative;padding:10px 12px;background:linear-gradient(90deg,#142833f5 15%,#142833c9 60%,#14283322);min-height:84px}
+    .sector-handoff-copy small{color:var(--sector-accent);font-size:10px;letter-spacing:.08em;font-weight:850}
+    .sector-handoff-copy b{display:block;color:#f5efdc;font-size:15px;margin:4px 0}
+    .sector-handoff-copy p{font-size:11px;margin:0;color:#d7e5df;max-width:95%}
   </style>
 </head>
 <body>
@@ -316,6 +328,21 @@
   // accounts must happen on the IdP's same-origin, user-confirmed logout page.
   function signoutLink(){return productionHost?'<a class="secondary" href="'+identityIssuer+'/logout?app=bridgesquad">Cerrar sesión / cambiar de cuenta</a>':'';}
   const sectorNames=['Estuario','Cañón de cobre','Distrito industrial','Fortaleza nocturna'];
+  const sectorBriefs=[
+    'Bruma sobre el agua. El puente domina el estuario.',
+    'Paredes de cobre y polvo. El avance continúa por el cañón.',
+    'Chimeneas y acero. La ruta atraviesa el distrito industrial.',
+    'Fortificaciones en la oscuridad. Último sector de la campaña.'
+  ];
+  function sectorHandoff(from,to){
+    if(!Number.isInteger(from)||!Number.isInteger(to)||from<1||to>12||to!==from+1||from%3!==0)return null;
+    const index=Math.floor((to-1)/3);
+    return {from,to,index,sector:sceneryProfile(to)[0],name:sectorNames[index],brief:sectorBriefs[index]};
+  }
+  function sectorHandoffMarkup(n,won){
+    const next=won?sectorHandoff(n,n+1):null;if(!next)return '';
+    return `<article class="sector-handoff" data-sector="${next.sector}">${landscape(next.to)}<div class="sector-handoff-copy"><small>SECTOR SUPERADO · SIGUIENTE DESTINO</small><b>${next.name} · ${missionNumber(next.to)}</b><p>${next.brief}</p></div></article>`;
+  }
   function missionNumber(n){return String(n).padStart(2,'0');}
   function campaignSummary(){
     return {cleared:progress.stars.filter(s=>s>0).length,
@@ -444,7 +471,8 @@
       <p class="tiny star-audit" id="starAudit" data-met="${survivalMet}">${survivalAudit}</p>
       <div class="debrief-intel"><span>Duración <b>${duration}</b></span><span>Máximo de tropas <b>${game.peak}</b></span><span>Puertas <b>${game.gates}/${game.groups.length}</b></span><span>Enemigos <b>${game.kills}</b></span>${game.hero?`<span>Salvas interceptadas <b>${game.heroBlocks}</b></span>`:''}</div>
       <div class="debrief-quote">${matthiasPortrait(won?stars===3?'pleased':'neutral':'stern')}<p><b>Matthias:</b> ${verdict}</p></div>
-      <div class="debrief-actions">${won&&n<12?btn('next',`SIGUIENTE NIVEL ${missionNumber(n+1)} →`):btn('retry',won?'REPETIR NIVEL →':'REINTENTAR →')}${won&&n<12?btn('retry','Rejugar este nivel','secondary'):''}${btn('levels','Elegir nivel','secondary')}${btn('menu','Volver al cuartel','secondary')}</div></div>`);
+      ${sectorHandoffMarkup(n,won)}<div class="debrief-actions">${won&&n<12?btn('next',`SIGUIENTE NIVEL ${missionNumber(n+1)} →`):btn('retry',won?'REPETIR NIVEL →':'REINTENTAR →')}${won&&n<12?btn('retry','Rejugar este nivel','secondary'):''}${btn('levels','Elegir nivel','secondary')}${btn('menu','Volver al cuartel','secondary')}</div></div>`);
+    if(won&&sectorHandoff(n,n+1))paintMenuLandscapes();
   }
   ui.modal.addEventListener('input',e=>{
     if(e.target.matches('[data-graphics]')){setGraphicsMode(e.target.value);return;}
@@ -455,8 +483,8 @@
     if(settings.musicMuted||settings.musicVolume===0)stopMusic();
     else if(key==='musicMuted'||key==='musicVolume')unlockMusic();
   });
-  ui.modal.addEventListener('click',e=>{const b=e.target.closest('button[data-action]');if(!b||b.disabled)return;const action=b.dataset.action; audio('tap');if(action==='menu')mainMenu();else if(action==='levels')levelsMenu();else if(action==='pick'){selectedStage=Number(b.dataset.level);levelsMenu();}else if(action==='play'||action==='retry'){start(selectedStage)}else if(action==='next'){selectedStage=Math.min(12,game.n+1);start(selectedStage)}else if(action==='resume'){state=game.bossPhase?'boss':'playing';hideScreen()}else if(action==='reset'){if(confirm('¿Borrar estrellas y niveles desbloqueados de este navegador?')){progress={unlocked:1,stars:Array(12).fill(0),best:Array(12).fill(0),wins:0};selectedStage=1;save(PROGRESS_KEY,progress);levelsMenu();}}});
-  function start(n){stopMusic();selectedStage=n;game=makeGame(n);game.deployment=true;ui.deploymentNumber.textContent='DESPLIEGUE · '+missionNumber(n);ui.deploymentSector.textContent=sectorNames[Math.floor((n-1)/3)];ui.deploymentTitle.textContent=stageNames[n-1];fx=[];floats=[];targetX=game.x;keys.clear();state='playing';hideScreen();ui.stage.textContent=String(n).padStart(2,'0');say(`<b>Matthias:</b> ${['¡En formación, zopencos!','Que nadie se quede atrás.','Mis peones valen más que vuestra dignidad.','El puente es mío. Solo falta tomarlo.'][n%4]}`,4);hudUpdate();audio('start');unlockMusic();canvas.focus({preventScroll:true});}
+  ui.modal.addEventListener('click',e=>{const b=e.target.closest('button[data-action]');if(!b||b.disabled)return;const action=b.dataset.action; audio('tap');if(action==='menu')mainMenu();else if(action==='levels')levelsMenu();else if(action==='pick'){selectedStage=Number(b.dataset.level);levelsMenu();}else if(action==='play'||action==='retry'){start(selectedStage)}else if(action==='next'){const from=state==='won'?game.n:null;selectedStage=Math.min(12,game.n+1);start(selectedStage,from)}else if(action==='resume'){state=game.bossPhase?'boss':'playing';hideScreen()}else if(action==='reset'){if(confirm('¿Borrar estrellas y niveles desbloqueados de este navegador?')){progress={unlocked:1,stars:Array(12).fill(0),best:Array(12).fill(0),wins:0};selectedStage=1;save(PROGRESS_KEY,progress);levelsMenu();}}});
+  function start(n,from=null){stopMusic();selectedStage=n;game=makeGame(n);game.deployment=true;const handoff=sectorHandoff(from,n);ui.deployment.dataset.sector=sceneryProfile(n)[0];ui.deployment.dataset.handoff=String(!!handoff);ui.deploymentNumber.textContent=(handoff?'NUEVO SECTOR · ':'DESPLIEGUE · ')+missionNumber(n);ui.deploymentSector.textContent=sectorNames[Math.floor((n-1)/3)];ui.deploymentTitle.textContent=stageNames[n-1];fx=[];floats=[];targetX=game.x;keys.clear();state='playing';hideScreen();ui.stage.textContent=String(n).padStart(2,'0');say(`<b>Matthias:</b> ${['¡En formación, zopencos!','Que nadie se quede atrás.','Mis peones valen más que vuestra dignidad.','El puente es mío. Solo falta tomarlo.'][n%4]}`,4);hudUpdate();audio('start');unlockMusic();canvas.focus({preventScroll:true});}
   function say(html,seconds=2.7,mood='neutral'){setMatthiasMood(mood);toastMessage=html;toastUntil=t+seconds;ui.toastText.innerHTML=html;ui.toast.hidden=false;}
   function updateDeployment(threat){
     if(game.elapsed>=2.4||state!=='playing'||threat)game.deployment=false;
