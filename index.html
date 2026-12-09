@@ -346,7 +346,7 @@
     if(n>3){objects.push({type:'crate',z:length*.78,x:n%2?-1.62:1.62,used:false,bonus:0.35});}
     return {n,name:stageNames[n-1],boss:bossNames[n-1],length,bossHP:140+n*75+(n>=8?100:0),bossFire:2.7-n*.055,start:7+(n>=6?2:0),speed:10.5+(n>6?1.1:0),theme:stageThemes[n-1],groups,objects:objects.sort((a,b)=>a.z-b.z)};
   }
-  function makeGame(n){const data=levelData(n);return {...data,renderOrder:[...data.groups,...data.objects,{type:'boss',z:data.length}].sort((a,b)=>b.z-a.z),world:0,x:-1.65,tx:-1.65,troops:data.start,attack:1,hero:false,heroGuard:false,heroBlocks:0,bossHp:data.bossHP,bossClock:0,bossPhase:0,bossAim:0,bossBlast:0,bossIntroAt:null,bossDestroyedAt:null,bossPreviewDone:false,fireTargets:[],nextFireSoundAt:0,recruitment:null,lossCue:null,troopChange:null,deployment:false,score:0,kills:0,gates:0,elapsed:0,peak:data.start,shots:0,stageClear:false,message:'',gateChosen:[]};}
+  function makeGame(n){const data=levelData(n);return {...data,renderOrder:[...data.groups,...data.objects,{type:'boss',z:data.length}].sort((a,b)=>b.z-a.z),world:0,x:-1.65,tx:-1.65,lateralLean:0,troops:data.start,attack:1,hero:false,heroGuard:false,heroBlocks:0,bossHp:data.bossHP,bossClock:0,bossPhase:0,bossAim:0,bossBlast:0,bossIntroAt:null,bossDestroyedAt:null,bossPreviewDone:false,fireTargets:[],nextFireSoundAt:0,recruitment:null,lossCue:null,troopChange:null,deployment:false,score:0,kills:0,gates:0,elapsed:0,peak:data.start,shots:0,stageClear:false,message:'',gateChosen:[]};}
   function survivorStarTarget(n){return Math.min(40,16+n*2);}
   function resize(){W=innerWidth;H=innerHeight;DPR=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);}
   addEventListener('resize',resize);resize();
@@ -853,7 +853,7 @@
     }
   }
   function applyGate(op){const before=game.troops;game.troops=gateOutcome(game.troops,op);noteTroopLoss(before,'gate');game.peak=Math.max(game.peak,game.troops)}
-  function update(dt){if(!game||!(state==='playing'||state==='boss'))return;game.fireTargets=[];game.elapsed+=dt;let movement=0;if(keys.has('a')||keys.has('arrowleft'))movement-=1;if(keys.has('d')||keys.has('arrowright'))movement+=1;if(movement){targetX=clamp(targetX+movement*7.8*dt,-3.23,3.23);}game.x=lerp(game.x,targetX,1-Math.exp(-11*dt));
+  function update(dt){if(!game||!(state==='playing'||state==='boss'))return;game.fireTargets=[];game.elapsed+=dt;let movement=0;if(keys.has('a')||keys.has('arrowleft'))movement-=1;if(keys.has('d')||keys.has('arrowright'))movement+=1;if(movement){targetX=clamp(targetX+movement*7.8*dt,-3.23,3.23);}const previousX=game.x;game.x=lerp(game.x,targetX,1-Math.exp(-11*dt));game.lateralLean=nextLateralLean(game.lateralLean,game.x-previousX,dt);
     if(state==='playing'){const was=game.world;game.world=Math.min(game.world+game.speed*dt,game.length-14);
       for(const gate of game.groups){if(!gate.used&&game.world>=gate.z){gate.used=true;const side=game.x<0?'left':'right',chosen=gate[side];const before=game.troops;applyGate(chosen);noteRecruitment(before,'gate');game.gates++;game.gateChosen.push(side);game.score+=Math.max(0,game.troops-before)*13;const missed=gateOutcome(before,gate[side==='left'?'right':'left'])-game.troops;floatText(game.x,gate.z,`${chosen.op}${chosen.n}  → ${game.troops}`,chosen.op==='−'||chosen.op==='÷'?'#ff9d9e':'#dffc92');burst(game.x,gate.z,chosen.op==='−'||chosen.op==='÷'?'#ff888e':'#bdfd9e',19);audio('gate');if(chosen.op==='−'||chosen.op==='÷')say('<b>Matthias:</b> ¡Esa puerta era una trampa, pedazo de alcornoque!',2.7);
         else if(missed>=10)say(`<b>Matthias:</b> Has dejado ${missed} soldados en la otra puerta. ¿Trabajas para el enemigo?`,3.5,'stern');
@@ -1728,9 +1728,26 @@
     return {frame:Math.floor(phase*4),bob:-Math.abs(Math.sin(phase*Math.PI*2))*.055,
       sway:Math.sin(phase*Math.PI*2)*.025};
   }
+  // Respond to actual lateral movement, not an input direction or a
+  // second movement simulation. Smooth recovery keeps the formation grounded.
+  function nextLateralLean(previous,dx,dt){
+    if(dt<=0)return previous;
+    const target=clamp(dx/dt/8,-1,1);
+    return lerp(previous,target,1-Math.exp(-14*dt));
+  }
+  function maneuverPose(world,i,marching,active,reduced,lean){
+    const pose=marchPose(world,i,marching,reduced);
+    const turn=active&&!reduced?clamp(lean||0,-1,1):0;
+    return {...pose,tilt:turn*.14,compression:1-Math.abs(turn)*.045};
+  }
+  function currentSoldierPose(i){
+    return maneuverPose(game.world,i,state==='playing',state==='playing'||state==='boss',visualReducedMotion,game.lateralLean);
+  }
   function soldierMuzzle(q,s,pose,recoil=0){
     const swing=[-.045,0,.045,0][pose.frame]*.45;
-    return {x:q.x+s*(.65+pose.sway)-recoil,y:q.y+s*(-.63+pose.bob+swing)};
+    const x=s*(.65+pose.sway)-recoil,y=s*(-.63+pose.bob+swing)*(pose.compression??1);
+    const angle=pose.tilt||0,cos=Math.cos(angle),sin=Math.sin(angle);
+    return {x:q.x+x*cos-y*sin,y:q.y+x*sin+y*cos};
   }
   function drawSquadTracers(count){
     for(let i=0;i<Math.min(count,7);i++){
@@ -1739,7 +1756,7 @@
       const a=projected(clamp(game.x+offset*.43,-3.5,3.5),game.world+3.8);
       const b=projected(pulse.target.x,pulse.target.z,pulse.target.kind==='boss'?1.0:.45);
       const s=25*a.p*(Math.min(W/900,1.2)*.25+.75);
-      const pose=marchPose(game.world,i,state==='playing',visualReducedMotion);
+      const pose=currentSoldierPose(i);
       const muzzle=soldierMuzzle(a,s,pose,visualReducedMotion?0:pulse.strength*s*.085),x=muzzle.x,y=muzzle.y;
       const dx=b.x-x,dy=b.y-y,head=.45+pulse.strength*.55,tail=Math.max(0,head-.38);
       ctx.save();ctx.globalAlpha=(visualReducedMotion?.48:.76)*pulse.strength;
@@ -1751,7 +1768,7 @@
   function drawSoldier(x,z,i,commander=false,escort=false){
     const q=projected(x,z),s=(commander?52:escort?31:25)*q.p*(Math.min(W/900,1.2)*.25+.75);
     if(q.y>H+60||q.y<0)return;
-    const pose=marchPose(game.world,i,state==='playing',visualReducedMotion),phase=pose.frame;
+    const pose=currentSoldierPose(i),phase=pose.frame;
     const bob=pose.bob*s,sway=pose.sway*s;
     ctx.save();ctx.translate(q.x,q.y);
     ctx.fillStyle='#061d2659';ctx.beginPath();ctx.ellipse(0,3*q.p,s*.60,s*.23,0,0,Math.PI*2);ctx.fill();
@@ -1762,7 +1779,8 @@
     const sprite=pawnSprite(commander?'commander':escort?'escort':'troop',phase);
     const pulse=commander||escort?null:squadFirePulse(i);
     const recoil=pulse&&!visualReducedMotion?pulse.strength*s*.085:0;
-    ctx.drawImage(sprite,-64/76*s-recoil+sway,-156/76*s+bob,128/76*s,176/76*s);
+    ctx.save();ctx.rotate(pose.tilt);ctx.scale(1,pose.compression);
+    ctx.drawImage(sprite,-64/76*s-recoil+sway,-156/76*s+bob,128/76*s,176/76*s);ctx.restore();
     if(pulse){
       const muzzle=soldierMuzzle({x:0,y:0},s,pose,recoil),x=muzzle.x,y=muzzle.y,r=Math.max(2,s*.14*pulse.strength);
       ctx.save();ctx.globalAlpha=pulse.strength;
