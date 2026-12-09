@@ -537,6 +537,26 @@ TEST_HTML = HTML.replace(
         return {partial,painted,complete,records,perfect,unchanged,hq,loss,normal};
       }finally{progress=previous;save(PROGRESS_KEY,progress);mainMenu();}
     };
+    window.__testReplayTargets__ = () => {
+      const previous=JSON.parse(JSON.stringify(progress));
+      try{
+        progress={unlocked:3,stars:[2,3,...Array(10).fill(0)],best:[1200,2400,...Array(10).fill(0)],wins:2};
+        const types=[1,2,3,4].map(n=>replayTarget(n).kind).join(',')==='stars,record,first,locked';
+        selectedStage=1;mainMenu();
+        const home=ui.modal.querySelector('.replay-brief')?.dataset.target==='stars'&&ui.modal.querySelector('.replay-brief').textContent.includes((1200).toLocaleString('es-ES'));
+        selectedStage=2;levelsMenu();
+        const map=ui.modal.querySelector('.replay-brief')?.dataset.target==='record';
+        selectedStage=3;mainMenu();const noFirst=!ui.modal.querySelector('.replay-brief');
+        start(1);game.troops=30;game.hero=true;game.score=2000;
+        endMenu(true);const delta=ui.modal.querySelector('.replay-delta');
+        const improvement=delta?.dataset.starGain==='1'&&Number(delta?.dataset.scoreDelta)>0&&progress.stars[0]===3;
+        const best=progress.best[0];
+        start(1);game.troops=7;game.hero=false;game.score=0;endMenu(true);
+        const lower=Number(ui.modal.querySelector('.replay-delta')?.dataset.scoreDelta)<0&&progress.best[0]===best&&progress.stars[0]===3;
+        start(1);endMenu(false);const loss=!ui.modal.querySelector('.replay-delta');
+        return {types,home,map,noFirst,improvement,lower,loss};
+      }finally{progress=previous;save(PROGRESS_KEY,progress);selectedStage=1;mainMenu();}
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -714,6 +734,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        replay_targets = page.evaluate('__testReplayTargets__()')
+        assert all(replay_targets.values()), replay_targets
         finale = page.evaluate('__testCampaignFinale__()')
         assert all(finale.values()), finale
         handoff = page.evaluate('__testSectorHandoff__()')
