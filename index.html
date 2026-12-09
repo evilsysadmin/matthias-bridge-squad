@@ -186,6 +186,20 @@
     .sector-handoff-copy small{color:var(--sector-accent);font-size:10px;letter-spacing:.08em;font-weight:850}
     .sector-handoff-copy b{display:block;color:#f5efdc;font-size:15px;margin:4px 0}
     .sector-handoff-copy p{font-size:11px;margin:0;color:#d7e5df;max-width:95%}
+    .campaign-finale{position:relative;overflow:hidden;border:1px solid #d5bd7f85;border-radius:10px;background:#172b32;text-align:left;color:#e8e5c9}
+    .campaign-finale .mission-landscape{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.5}
+    .finale-content{position:relative;padding:14px;background:linear-gradient(100deg,#14272eea,#14272ea8)}
+    .finale-content .eyebrow{color:#f3d599;font-size:10px;letter-spacing:.11em}
+    .finale-title{font-size:clamp(20px,4vw,27px);line-height:1.15;color:#ffdf9a;margin:5px 0}
+    .finale-ribbon{display:flex;align-items:center;gap:8px;margin:9px 0}
+    .finale-ribbon svg{width:48px;height:48px;flex:none}
+    .finale-ribbon p{font-size:12px;margin:0;color:#e7e7d4}
+    .finale-route{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:9px 0}
+    .finale-sector{border-top:2px solid #b9a375;padding:5px 2px;background:#13272caa;text-align:center;min-width:0}
+    .finale-sector small{display:block;font-size:9px;overflow-wrap:anywhere}
+    .finale-sector b{display:block;font-size:12px;color:#ffdb8d}
+    .finale-content .tiny{color:#d8e6d9;margin:6px 0 0}
+    .finale-complete{color:#e8ce88;font-size:11px;font-weight:800;letter-spacing:.05em}
   </style>
 </head>
 <body>
@@ -348,6 +362,24 @@
     return {cleared:progress.stars.filter(s=>s>0).length,
       stars:progress.stars.reduce((sum,s)=>sum+s,0),wins:progress.wins};
   }
+  // Campaign accolades derive from saved best results, not the last run,
+  // unlocked stages, or an invented rank. No new persistence is needed.
+  function campaignFinaleStats(saved){
+    const sectors=Array.from({length:4},(_,i)=>{
+      const stars=saved.stars.slice(i*3,i*3+3);
+      return {cleared:stars.filter(s=>s>0).length,stars:stars.reduce((a,b)=>a+b,0)};
+    });
+    const cleared=sectors.reduce((a,b)=>a+b.cleared,0),stars=sectors.reduce((a,b)=>a+b.stars,0);
+    return {sectors,cleared,stars,complete:cleared===12,perfect:cleared===12&&stars===36,bestTotal:saved.best.reduce((a,b)=>a+b,0)};
+  }
+  function campaignFinaleMarkup(n,won){
+    if(n!==12||!won)return '';
+    const stats=campaignFinaleStats(progress);
+    const title=stats.perfect?'Campaña impecable':stats.complete?'Los doce puentes son nuestros':'Última fortaleza neutralizada';
+    const remark=stats.perfect?'Treinta y seis estrellas. No tengo ninguna queja. Esto es profundamente irritante.':stats.complete?'Doce operaciones ganadas. Aún quedan estrellas por conquistar.':'La última fortaleza ha caído. Quedan operaciones pendientes en tu expediente.';
+    const ribbon='<svg viewBox="0 0 60 60" aria-hidden="true"><path d="M8 3h18l4 24L12 33zM34 3h18l-4 30-18-6z" fill="#809e92"/><circle cx="30" cy="36" r="20" fill="#a88a50" stroke="#f4dca0" stroke-width="2"/><circle cx="30" cy="36" r="15" fill="#263e41" stroke="#d4b674"/><path d="M23 45h14l-2-4-3-7v-2a6 6 0 1 0-4 0v2l-3 7z" fill="#f3d99e"/></svg>';
+    return `<section class="campaign-finale" data-complete="${stats.complete}" data-perfect="${stats.perfect}">${landscape(12)}<div class="finale-content"><p class="eyebrow">SHADOWOPS · INFORME FINAL</p><h3 class="finale-title">${title}</h3><div class="finale-ribbon">${ribbon}<p><b>${stats.cleared}/12 operaciones · ${stats.stars}/36 ★</b><br>Matthias: ${remark}</p></div><div class="finale-route">${stats.sectors.map((sector,i)=>`<div class="finale-sector"><small>${sectorNames[i]}</small><b>${sector.stars}/9 ★</b><small>${sector.cleared}/3</small></div>`).join('')}</div><p class="tiny">Suma de mejores puntuaciones: ${stats.bestTotal.toLocaleString('es-ES')}</p></div></section>`;
+  }
   function landscape(n){
     return '<canvas class="mission-landscape" data-scenery="'+n+'" width="480" height="160" aria-hidden="true"></canvas>';
   }
@@ -412,7 +444,7 @@
       <article class="hq-mission">${landscape(n)}<div class="mission-dossier"><span class="mission-tag">Operación ${missionNumber(n)} · ${sector}</span>
       <h3>${stageNames[n-1]}</h3><p>Objetivo: derribar a ${bossNames[n-1]}.</p>
       <p class="objective">Rescata al héroe y conserva ${survivorStarTarget(n)} tropas para las 3★.</p></div></article></div>
-      <div class="hq-stats" aria-label="Progreso de campaña"><div class="hq-stat"><b>${summary.cleared}/12</b><span>Misiones</span></div><div class="hq-stat"><b>${summary.stars}/36</b><span>Estrellas</span></div><div class="hq-stat"><b>${summary.wins}</b><span>Victorias</span></div></div>
+      ${summary.cleared===12?'<p class="finale-complete">⚑ CAMPAÑA COMPLETADA · '+summary.stars+'/36 ★</p>':''}<div class="hq-stats" aria-label="Progreso de campaña"><div class="hq-stat"><b>${summary.cleared}/12</b><span>Misiones</span></div><div class="hq-stat"><b>${summary.stars}/36</b><span>Estrellas</span></div><div class="hq-stat"><b>${summary.wins}</b><span>Victorias</span></div></div>
       <div class="hq-actions">${btn('play','DESPLEGAR · NIVEL '+missionNumber(n)+' →')}${btn('levels','Mapa de campaña','secondary')}</div>${signoutLink()}
       <details class="hq-controls"><summary>Controles y órdenes de Matthias</summary><p>Mueve el ratón, arrastra o usa <span class="key">A</span> / <span class="key">D</span>. Disparo automático. Esquiva las marcas rojas y dispara al jefe desde el centro.</p></details>
       ${audioSettingsMarkup()}<div class="hq-footer">DISCIPLINA PRUSIANA · NINGÚN PEÓN SE QUEDA ATRÁS</div>`);
@@ -471,8 +503,8 @@
       <p class="tiny star-audit" id="starAudit" data-met="${survivalMet}">${survivalAudit}</p>
       <div class="debrief-intel"><span>Duración <b>${duration}</b></span><span>Máximo de tropas <b>${game.peak}</b></span><span>Puertas <b>${game.gates}/${game.groups.length}</b></span><span>Enemigos <b>${game.kills}</b></span>${game.hero?`<span>Salvas interceptadas <b>${game.heroBlocks}</b></span>`:''}</div>
       <div class="debrief-quote">${matthiasPortrait(won?stars===3?'pleased':'neutral':'stern')}<p><b>Matthias:</b> ${verdict}</p></div>
-      ${sectorHandoffMarkup(n,won)}<div class="debrief-actions">${won&&n<12?btn('next',`SIGUIENTE NIVEL ${missionNumber(n+1)} →`):btn('retry',won?'REPETIR NIVEL →':'REINTENTAR →')}${won&&n<12?btn('retry','Rejugar este nivel','secondary'):''}${btn('levels','Elegir nivel','secondary')}${btn('menu','Volver al cuartel','secondary')}</div></div>`);
-    if(won&&sectorHandoff(n,n+1))paintMenuLandscapes();
+      ${campaignFinaleMarkup(n,won)}${sectorHandoffMarkup(n,won)}<div class="debrief-actions">${won&&n<12?btn('next',`SIGUIENTE NIVEL ${missionNumber(n+1)} →`):btn('retry',won?'REPETIR NIVEL →':'REINTENTAR →')}${won&&n<12?btn('retry','Rejugar este nivel','secondary'):''}${btn('levels','Elegir nivel','secondary')}${btn('menu','Volver al cuartel','secondary')}</div></div>`);
+    if(won&&(n===12||sectorHandoff(n,n+1)))paintMenuLandscapes();
   }
   ui.modal.addEventListener('input',e=>{
     if(e.target.matches('[data-graphics]')){setGraphicsMode(e.target.value);return;}
