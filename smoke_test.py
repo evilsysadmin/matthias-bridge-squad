@@ -422,6 +422,26 @@ TEST_HTML = HTML.replace(
         return {parity,fixed,retired,bossParity,bossFixed,cleared,stable,visible:artillery!==absent};
       }finally{setGraphicsMode(previous);mainMenu();}
     };
+    window.__testSquadImpact__ = () => {
+      start(2);game.troops=20;game.heroGuard=true;
+      casualty(3,'',true);
+      const shield=game.troops===20&&!game.lossCue&&!game.troopChange&&!game.heroGuard;
+      casualty(3,'');
+      const loss=game.troops===17&&game.lossCue.lost===3&&game.lossCue.fragments.length===3&&game.lossCue.source==='hit';
+      hudUpdate();const lossHud=ui.count.parentElement.dataset.change==='loss';
+      const draw=()=>{ctx.fillStyle='#10232a';ctx.fillRect(0,0,W,H);drawLossCue();return canvas.toDataURL();};
+      const first=draw();game.elapsed=.6;const expired=first!==draw();
+      game.elapsed=.8;hudUpdate();const resetHud=ui.count.parentElement.dataset.change==='';
+      game.troops=100;casualty(10,'');const capped=game.lossCue.lost===10&&game.lossCue.fragments.length===0;
+      casualty(60,'');const bounded=game.troops===30&&game.lossCue.fragments.length===6;
+      applyGate({op:'÷',n:2});
+      const gate=game.troops===15&&game.lossCue.source==='gate'&&game.lossCue.lost===15;
+      const before=game.troops;applyGate({op:'+',n:20});noteRecruitment(before,'gate');
+      hudUpdate();const gain=game.troops===35&&game.troopChange.amount===20&&ui.count.parentElement.dataset.change==='gain';
+      casualty(5,'');const truncated=game.recruitment.to===30;
+      start(2);hudUpdate();const retry=!game.lossCue&&!game.troopChange&&ui.count.parentElement.dataset.change==='';
+      mainMenu();return {shield,loss,lossHud,expired,resetHud,capped,bounded,gate,gain,truncated,retry};
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -599,6 +619,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        impact = page.evaluate('__testSquadImpact__()')
+        assert all(impact.values()), impact
         warnings = page.evaluate('__testWarningLayer__()')
         assert all(warnings.values()), warnings
         quality = page.evaluate('__testAdaptiveQuality__()')
