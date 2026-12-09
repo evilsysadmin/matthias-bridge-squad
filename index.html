@@ -1644,9 +1644,11 @@
     commander:{armor:'#66775a',light:'#d7d99b',dark:'#273b37',trim:'#efc977',face:'#eee1ad',helmet:'#414d43'},
     escort:{armor:'#9b7440',light:'#f2c775',dark:'#493b30',trim:'#fff0a7',face:'#f9e3b2',helmet:'#73583b'}
   };
-  function pawnSprite(role,frame){
-    const key=role+':'+frame;
-    if(pawnSprites.has(key))return pawnSprites.get(key);
+  const pawnCombatSprites=new Map();
+  function pawnSprite(role,frame,stance='march'){
+    const cache=stance==='march'?pawnSprites:pawnCombatSprites;
+    const key=role+':'+frame+(stance==='march'?'':':'+stance);
+    if(cache.has(key))return cache.get(key);
     const art=document.createElement('canvas');art.width=128;art.height=176;
     const c=art.getContext('2d'),p=pawnPalettes[role],officer=role==='commander',escort=role==='escort';
     c.translate(64,156);c.scale(76,76);
@@ -1664,13 +1666,14 @@
       const g=c.createLinearGradient(0,y0,0,y1);g.addColorStop(0,top);g.addColorStop(1,bottom);return g;
     };
     const stride=[-.10,0,.10,0][frame],swing=[-.045,0,.045,0][frame];
+    const spread=stance==='guard'?.065:stance==='aim'?.045:0;
     // Boots and jointed legs are deliberately tiny; the pawn's flared collar
     // and rounded head retain its chess-piece silhouette at phone scale.
     for(const side of [-1,1]){
       const foot=-.01+stride*side;
-      box(side*.18-.11,-.39+stride*side,.22,.35,.065,p.dark);
-      box(side*.18-.14,foot-.12,.28,.14,.045,'#192e33');
-      box(side*.18-.11,foot-.105,.22,.045,.02,p.armor);
+      box(side*(.18+spread)-.11,-.39+stride*side,.22,.35,.065,p.dark);
+      box(side*(.18+spread)-.14,foot-.12,.28,.14,.045,'#192e33');
+      box(side*(.18+spread)-.11,foot-.105,.22,.045,.02,p.armor);
     }
     shape([[-.43,-.83],[-.28,-.99],[.28,-.99],[.43,-.83],[.31,-.27],[-.31,-.27]],p.dark);
     shape([[-.32,-.86],[.32,-.86],[.25,-.36],[-.25,-.36]],metal(p.light,p.armor,-.86,-.36));
@@ -1692,7 +1695,7 @@
     box(-.15,-1.09,.08,.065,.018,p.dark);box(.07,-1.09,.08,.065,.018,p.dark);
     box(-.10,-.97,.20,.035,.012,p.dark);
     // Compact stylised equipment; never a separate gameplay weapon.
-    c.save();c.translate(0,swing*.45);
+    c.save();c.translate(0,swing*.45+combatWeaponOffset(stance));
     box(.19,-.68,.46,.115,.025,'#1c3238');
     box(.37,-.70,.22,.045,.012,'#8baaa3');
     box(.28,-.60,.075,.15,.015,p.dark);c.restore();
@@ -1708,7 +1711,7 @@
       shape([[0,-.80],[.14,-.74],[.11,-.57],[0,-.49],[-.11,-.57],[-.14,-.74]],p.trim);
       box(-.035,-.72,.07,.17,.012,p.dark);
     }
-    pawnSprites.set(key,art);return art;
+    cache.set(key,art);return art;
   }
   // The damage step supplies targets. Rendering never invents hits or
   // changes attack cadence; no extra gameplay RNG is consumed.
@@ -1740,12 +1743,22 @@
     const turn=active&&!reduced?clamp(lean||0,-1,1):0;
     return {...pose,tilt:turn*.14,compression:1-Math.abs(turn)*.045};
   }
+  function combatWeaponOffset(stance){return stance==='aim'?-.10:stance==='guard'?.055:0;}
+  function bossSoldierStance(active,phase,inDanger,hasTarget,i){
+    if(!active)return 'march';
+    if((phase===2||phase===3)&&inDanger)return 'guard';
+    return hasTarget&&i>=0&&i!==99?'aim':'march';
+  }
   function currentSoldierPose(i){
-    return maneuverPose(game.world,i,state==='playing',state==='playing'||state==='boss',visualReducedMotion,game.lateralLean);
+    const pose=maneuverPose(game.world,i,state==='playing',state==='playing'||state==='boss',visualReducedMotion,game.lateralLean);
+    const stance=bossSoldierStance(state==='boss',game.bossPhase,Math.abs(game.x-game.bossAim)<1.25,game.fireTargets.some(o=>o.kind==='boss'),i);
+    // Static braced silhouettes are also safe in reduced-motion mode.
+    return {...pose,stance,weaponOffset:combatWeaponOffset(stance),
+      compression:pose.compression*(stance==='guard'?.91:stance==='aim'?.97:1)};
   }
   function soldierMuzzle(q,s,pose,recoil=0){
     const swing=[-.045,0,.045,0][pose.frame]*.45;
-    const x=s*(.65+pose.sway)-recoil,y=s*(-.63+pose.bob+swing)*(pose.compression??1);
+    const x=s*(.65+pose.sway)-recoil,y=s*(-.63+pose.bob+swing+(pose.weaponOffset||0))*(pose.compression??1);
     const angle=pose.tilt||0,cos=Math.cos(angle),sin=Math.sin(angle);
     return {x:q.x+x*cos-y*sin,y:q.y+x*sin+y*cos};
   }
@@ -1776,7 +1789,7 @@
       ctx.strokeStyle='#e7e8a9b5';ctx.lineWidth=Math.max(1,1.5*q.p);
       ctx.beginPath();ctx.ellipse(0,2*q.p,s*.63,s*.24,0,0,Math.PI*2);ctx.stroke();
     }
-    const sprite=pawnSprite(commander?'commander':escort?'escort':'troop',phase);
+    const sprite=pawnSprite(commander?'commander':escort?'escort':'troop',phase,pose.stance);
     const pulse=commander||escort?null:squadFirePulse(i);
     const recoil=pulse&&!visualReducedMotion?pulse.strength*s*.085:0;
     ctx.save();ctx.rotate(pose.tilt);ctx.scale(1,pose.compression);
