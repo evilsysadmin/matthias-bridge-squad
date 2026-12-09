@@ -557,6 +557,34 @@ TEST_HTML = HTML.replace(
         return {types,home,map,noFirst,improvement,lower,loss};
       }finally{progress=previous;save(PROGRESS_KEY,progress);selectedStage=1;mainMenu();}
     };
+    window.__testMissionIntel__ = () => {
+      const previous=JSON.parse(JSON.stringify(progress));
+      const selected=selectedStage;
+      try{
+        const accurate=Array.from({length:12},(_,i)=>{
+          const data=levelData(i+1),intel=missionIntel(data);
+          return intel.sentries===data.objects.filter(o=>o.type==='enemy').length&&
+            intel.hazards===data.objects.filter(o=>o.type==='hazard').length&&
+            intel.supplies===data.objects.filter(o=>o.type==='crate').length&&
+            intel.rescue===data.objects.some(o=>o.type==='cage')&&
+            intel.penalties===data.groups.some(g=>[g.left,g.right].some(o=>['−','÷'].includes(o.op)))&&
+            intel.multiply===data.groups.some(g=>[g.left,g.right].some(o=>o.op==='×'));
+        }).every(Boolean);
+        progress.unlocked=1;selectedStage=1;mainMenu();
+        const card=()=>ui.modal.querySelector('.mission-intel');
+        const intro=!!card()&&!card().open&&!card().querySelector('[data-kind="sentry"]')&&!card().querySelector('[data-kind="penalty"]');
+        const locked=missionIntelMarkup(2)==='';
+        progress.unlocked=12;selectedStage=7;levelsMenu();
+        const advanced=!!card()?.querySelector('[data-kind="sentry"]')&&!!card()?.querySelector('[data-kind="penalty"]')&&!!card()?.querySelector('[data-kind="supplies"]');
+        const noSpoilers=!card().querySelector('[data-x],[data-z],[data-lane],[data-order]');
+        card().querySelector('summary').click();const open=card().open;
+        const before=JSON.stringify(progress);
+        const snapshot=JSON.stringify(levelData(7));missionIntelMarkup(7);
+        const stable=before===JSON.stringify(progress)&&snapshot===JSON.stringify(levelData(7));
+        start(7);const play=state==='playing'&&game.n===7&&ui.screen.hidden;
+        return {accurate,intro,locked,advanced,noSpoilers,open,stable,play};
+      }finally{progress=previous;selectedStage=selected;mainMenu();}
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -734,6 +762,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        intel = page.evaluate('__testMissionIntel__()')
+        assert all(intel.values()), intel
         replay_targets = page.evaluate('__testReplayTargets__()')
         assert all(replay_targets.values()), replay_targets
         finale = page.evaluate('__testCampaignFinale__()')
