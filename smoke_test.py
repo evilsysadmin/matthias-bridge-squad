@@ -666,6 +666,29 @@ TEST_HTML = HTML.replace(
       start(4);const reset=currentSoldierPose(0).stance==='march';
       mainMenu();return {aim,guard,evaded,noTarget,distinct,cache,aligned,pause,reset};
     };
+    window.__testBossSound__ = () => {
+      const events=['charge','fire','wreck'];
+      const distinct=events.every(event=>new Set([1,4,7,10].map(n=>JSON.stringify(bossSoundPlan(n,event)))).size===4);
+      const bounded=Array.from({length:12},(_,i)=>events.every(event=>{
+        const plan=bossSoundPlan(i+1,event);
+        return plan.length>=2&&plan.length<=3&&plan.every(v=>v.args.slice(0,3).every(x=>Number.isFinite(x)&&x>0));
+      })).every(Boolean);
+      start(4);state='boss';game.world=game.length-14;game.bossPhase=1;
+      game.bossClock=game.bossFire-1.01;game.x=2.8;targetX=2.8;game.troops=20;
+      const original=audio,cues=[],saved=JSON.parse(JSON.stringify(progress));
+      try{
+        audio=what=>cues.push(what);
+        update(.05);update(.05);
+        const charge=game.bossPhase===2&&cues.filter(x=>x==='boss-charge').length===1;
+        game.x=-2.8;targetX=-2.8;game.bossClock=.99;update(.05);update(.05);
+        const fire=game.bossPhase===3&&cues.filter(x=>x==='boss-fire').length===1&&!cues.includes('impact');
+        state='paused';update(.05);const pause=cues.filter(x=>x.startsWith('boss-')).length===2;
+        state='boss';game.x=0;targetX=0;game.bossHp=.01;update(.05);
+        const wreck=state==='won'&&cues.filter(x=>x==='boss-wreck').length===1&&cues.includes('win')&&!cues.includes('wreck');
+        const noRepeat=cues.filter(x=>x.startsWith('boss-')).length===3;
+        return {distinct,bounded,charge,fire,pause,wreck,noRepeat};
+      }finally{audio=original;progress=saved;save(PROGRESS_KEY,progress);mainMenu();}
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -843,6 +866,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        boss_sound = page.evaluate('__testBossSound__()')
+        assert all(boss_sound.values()), boss_sound
         stance = page.evaluate('__testBossCombatStance__()')
         assert all(stance.values()), stance
         maneuver = page.evaluate('__testLateralManeuver__()')
