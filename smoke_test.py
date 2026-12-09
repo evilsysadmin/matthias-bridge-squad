@@ -488,6 +488,31 @@ TEST_HTML = HTML.replace(
       start(4);const reset=game.bossPhase===0&&bossArtilleryPose(0,0).kind==='idle';
       mainMenu();return {locked,charging,visible,resolved,recoil,fixed,expanding,recovered,noImpact,reset};
     };
+    window.__testSectorHandoff__ = () => {
+      const pairs=[[3,4,'canyon'],[6,7,'industry'],[9,10,'night']];
+      const boundaries=pairs.every(([from,to,key])=>sectorHandoff(from,to)?.sector===key);
+      const invalid=[[1,2],[4,5],[12,13],[3,3],[3,7],[null,4]].every(([from,to])=>sectorHandoff(from,to)===null);
+      const previous=JSON.parse(JSON.stringify(progress));
+      const paint=()=>{
+        const card=ui.modal.querySelector('.sector-handoff'),art=card?.querySelector('canvas');
+        return !!art&&art.getContext('2d').getImageData(10,10,1,1).data[3]>0;
+      };
+      try{
+        start(3);endMenu(true);
+        const preview=ui.modal.querySelector('.sector-handoff')?.dataset.sector==='canyon'&&paint();
+        const saved=JSON.stringify(progress);
+        ui.modal.querySelector('[data-action="next"]').click();
+        const next=game.n===4&&state==='playing'&&ui.deployment.dataset.handoff==='true'&&
+          ui.deploymentNumber.textContent==='NUEVO SECTOR · 04'&&JSON.stringify(progress)===saved;
+        const before=game.world;update(.05);const live=game.world>before;
+        updateDeployment('warning');const priority=ui.deployment.hidden;
+        start(4);const retry=ui.deployment.dataset.handoff==='false'&&ui.deploymentNumber.textContent==='DESPLIEGUE · 04';
+        endMenu(false);const loss=!ui.modal.querySelector('.sector-handoff');
+        start(1);endMenu(true);const same=!ui.modal.querySelector('.sector-handoff');
+        start(12);endMenu(true);const final=!ui.modal.querySelector('.sector-handoff');
+        return {boundaries,invalid,preview,next,live,priority,retry,loss,same,final};
+      }finally{progress=previous;save(PROGRESS_KEY,progress);mainMenu();}
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -665,6 +690,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        handoff = page.evaluate('__testSectorHandoff__()')
+        assert all(handoff.values()), handoff
         artillery = page.evaluate('__testBossArtillery__()')
         assert all(artillery.values()), artillery
         sentry_animation = page.evaluate('__testSentryAnimation__()')
