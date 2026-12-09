@@ -1320,7 +1320,37 @@
     const index=clamp(Math.floor(n)-1,0,11);
     return {family:Math.floor(index/3),coat:bossCoats[index]};
   }
-  function paintBoss(s,wobble,n,warning=false){
+  // Phase 2 is a windup; phase 3 starts only once the real hit resolves.
+  // Never depict an incoming shell before that resolution or delay damage.
+  function bossArtilleryPose(phase,clock,reduced=false){
+    if(phase===2)return {kind:'charge',charge:clamp(clock,0,1),recoil:0,age:0};
+    if(phase===3){const age=clamp(clock/.47,0,1);return {kind:'impact',charge:0,recoil:reduced?0:Math.pow(1-age,3),age};}
+    return {kind:'idle',charge:0,recoil:0,age:0};
+  }
+  function bossWeaponPorts(n){
+    return [[ [.88,-1.035] ],[[-.49,-1.63],[.49,-1.63]],[[0,-.96]],[[-.57,-1.38],[.57,-1.38]]][bossAppearance(n).family];
+  }
+  function paintBossArtillery(s,n,pose){
+    if(pose.kind==='idle')return;
+    const {coat}=bossAppearance(n);
+    for(const [x,y] of bossWeaponPorts(n)){
+      ctx.save();ctx.translate(s*x,s*y);
+      if(pose.kind==='charge'){
+        const r=s*(.075+.065*pose.charge);
+        ctx.strokeStyle='#ffae77';ctx.lineWidth=Math.max(1,s*.016);
+        ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.stroke();
+        roundRect(-s*.10,s*.12,s*.20,s*.045,s*.018,'#26383e');
+        roundRect(-s*.10,s*.12,s*.20*pose.charge,s*.045,s*.018,coat[2]);
+      }else if(pose.age<.42){
+        const r=s*(.12+pose.age*.18);
+        ctx.globalAlpha=1-pose.age/.42;
+        poly([[-r,0],[-r*.3,-r*.55],[0,-r],[r*.3,-r*.55],[r,0],[r*.3,r*.4],[0,r*.85],[-r*.3,r*.4]],'#ffc075');
+        ctx.fillStyle='#fff0bb';ctx.beginPath();ctx.arc(0,0,r*.32,0,Math.PI*2);ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+  function paintBoss(s,wobble,n,warning=false,pose=null){
     const {family,coat}=bossAppearance(n),[armor,edge,light]=coat;
     const rect=(x,y,w,h,r,color)=>roundRect(x*s,y*s,w*s,h*s,r*s,color);
     const plate=(points,color)=>poly(points.map(([x,y])=>[x*s,(y+wobble/s)*s]),color);
@@ -1354,15 +1384,17 @@
     rect(-.035,-1.09+wobble/s,.07,.22,.02,light);
     if(family===0){
       // Assault vehicle: one offset armored turret.
-      rect(.35,-1.11,.48,.21,.045,'#26383e');
-      rect(.73,-1.07,.19,.13,.025,edge);
-      rect(.83,-1.04,.10,.07,.015,'#172a33');
+      const offset=pose?pose.charge*.06-pose.recoil*.11:0;
+      rect(.35,-1.11,.48+offset,.21,.045,'#26383e');
+      rect(.73+offset,-1.07,.19,.13,.025,edge);
+      rect(.83+offset,-1.04,.10,.07,.015,'#172a33');
     }else if(family===1){
       // Twin artillery silhouette.
       for(const side of [-1,1]){
-        rect(side*.49-.13,-1.63,.26,.61,.045,'#25383f');
-        rect(side*.49-.09,-1.67,.18,.13,.025,edge);
-        rect(side*.49-.045,-1.67,.09,.06,.015,'#15272e');
+        const offset=pose?pose.recoil*.12-pose.charge*.06:0;
+        rect(side*.49-.13,-1.63+offset,.26,.61-offset,.045,'#25383f');
+        rect(side*.49-.09,-1.67+offset,.18,.13,.025,edge);
+        rect(side*.49-.045,-1.67+offset,.09,.06,.015,'#15272e');
       }
     }else if(family===2){
       // Siege plow with reinforced wedge and slatted face.
@@ -1468,8 +1500,10 @@
       glow.addColorStop(1,'rgba(255,195,126,0)');
       ctx.fillStyle=glow;ctx.fillRect(-s*1.4,-s*2.2,s*2.8,s*2.8);
     }
-    paintBoss(s,wobble,game.n,game.bossPhase===2);
+    const pose=bossArtilleryPose(game.bossPhase,game.bossClock,visualReducedMotion);
+    paintBoss(s,wobble,game.n,game.bossPhase===2,pose);
     paintBossDamage(s,game.n,game.bossHp/game.bossHP,game.elapsed);
+    paintBossArtillery(s,game.n,pose);
     if(game.bossPhase){textDraw(game.boss,0,-s*2.04,Math.max(9,s*.15),'#ffffff');healthBar(0,-s*1.87,s*2.1,Math.max(8,s*.13),game.bossHp/game.bossHP,'#ff8d80');const lined=bossAimFactor(game.x)>.65;textDraw(lined?'◉ EN MIRA':'↔ ALINEA LA ESCUADRA',0,-s*2.35,Math.max(9,s*.14),lined?'#d7ff9d':'#ffdf9c')}else{textDraw('JEFE FINAL',0,-s*1.85,Math.max(9,s*.14),'#ffd5a9')}
     ctx.restore();}
   // Three visual silhouettes share the same projection and gameplay positions.
@@ -1592,7 +1626,23 @@
     }
     ctx.restore();
   }
-  function drawSquad(){if(!game)return;const count=Math.min(54,game.troops),cols=7;if(state==='boss'&&game.bossPhase===3&&game.bossBlast>0){const aim=projected(game.bossAim,game.world+4);ctx.beginPath();ctx.arc(aim.x,aim.y,70*(game.bossBlast/.5),0,Math.PI*2);ctx.fillStyle='#ffba6270';ctx.fill();}
+  function drawBossImpact(){
+    const pose=bossArtilleryPose(game.bossPhase,game.bossClock,visualReducedMotion);
+    if(pose.kind!=='impact')return;
+    const hit=projected(game.bossAim,game.world+4),radius=Math.max(10,Math.min(W*.115,H*.145)*1.25);
+    const age=pose.age,r=radius*(visualReducedMotion?.82:.35+age*.9);
+    ctx.save();ctx.globalAlpha=(1-age)*.8;
+    ctx.fillStyle='#ffbd6944';ctx.beginPath();ctx.ellipse(hit.x,hit.y,r,r*.35,0,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#ffd38e';ctx.lineWidth=Math.max(1,3*(1-age));ctx.stroke();
+    if(!visualReducedMotion&&age<.35){
+      const origin=projected(0,game.length,1.3);
+      // A brief retrospective discharge trace, not a delayed hit.
+      ctx.globalAlpha=(1-age/.35)*.50;
+      line(origin.x,origin.y,hit.x,hit.y,'#ffb770',Math.max(1,3*(1-age)));
+    }
+    ctx.restore();
+  }
+  function drawSquad(){if(!game)return;const count=Math.min(54,game.troops),cols=7;if(state==='boss'&&game.bossPhase===3)drawBossImpact();
     drawLossCue();drawRecruitmentCue();drawSquadTracers(count);
     // Draw rear ranks first, leader last: keeps the hero readable.
     for(let i=count-1;i>=0;i--){const row=Math.floor(i/cols),col=i%cols,entries=Math.min(cols,count-row*cols),offset=col-(entries-1)/2,x=clamp(game.x+offset*.43,-3.5,3.5),z=game.world+3.8-row*.59;const fresh=game.recruitment&&i>=game.recruitment.from&&i<game.recruitment.to;const age=recruitmentProgress();const entry=fresh&&!visualReducedMotion?(1-age)*(1-age)*1.25:0;drawSoldier(x,z-entry,i)}

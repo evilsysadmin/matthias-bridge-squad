@@ -461,6 +461,33 @@ TEST_HTML = HTML.replace(
       start(2);const fresh=game.objects.find(o=>o.type==='enemy');const reset=fresh.firedAt===null&&fresh.destroyedAt===null;
       mainMenu();return {idle,aiming,fired,reduced,reload,killed,settled,distinct,stable,reset};
     };
+    window.__testBossArtillery__ = () => {
+      start(4);state='boss';game.world=game.length-14;game.bossPhase=1;
+      game.bossClock=game.bossFire-1.01;game.troops=20;game.x=0;targetX=0;
+      update(.05);const locked=game.bossPhase===2&&game.bossAim===0;
+      const charge=bossArtilleryPose(game.bossPhase,.8);
+      const early=bossArtilleryPose(game.bossPhase,.1);
+      const charging=charge.kind==='charge'&&charge.charge>early.charge&&charge.recoil===0;
+      const paint=(n,pose)=>{
+        ctx.fillStyle='#182a30';ctx.fillRect(0,0,W,H);
+        ctx.save();ctx.translate(W*.5,H*.7);
+        paintBoss(65,0,n,pose.kind==='charge',pose);paintBossArtillery(65,n,pose);ctx.restore();
+        return canvas.toDataURL();
+      };
+      const visible=[1,4,7,10].every(n=>paint(n,early)!==paint(n,charge)&&paint(n,charge)!==paint(n,bossArtilleryPose(3,0)));
+      const before=game.troops;
+      game.x=2.8;targetX=2.8;game.bossClock=.99;update(.05);
+      const resolved=game.bossPhase===3&&game.bossAim===0&&game.troops===before;
+      const fired=bossArtilleryPose(game.bossPhase,game.bossClock);
+      const recoil=fired.kind==='impact'&&fired.recoil===1&&bossArtilleryPose(3,.3).recoil<fired.recoil&&bossArtilleryPose(3,0,true).recoil===0;
+      const impact=()=>{ctx.fillStyle='#182a30';ctx.fillRect(0,0,W,H);drawBossImpact();return canvas.toDataURL();};
+      const first=impact();game.x=-2.8;const fixed=first===impact();
+      game.bossClock=.3;const expanding=first!==impact();
+      game.bossClock=.46;update(.05);const recovered=game.bossPhase===1&&bossArtilleryPose(1,0).kind==='idle';
+      const noImpact=impact()!==first;
+      start(4);const reset=game.bossPhase===0&&bossArtilleryPose(0,0).kind==='idle';
+      mainMenu();return {locked,charging,visible,resolved,recoil,fixed,expanding,recovered,noImpact,reset};
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -638,6 +665,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        artillery = page.evaluate('__testBossArtillery__()')
+        assert all(artillery.values()), artillery
         sentry_animation = page.evaluate('__testSentryAnimation__()')
         assert all(sentry_animation.values()), sentry_animation
         impact = page.evaluate('__testSquadImpact__()')
