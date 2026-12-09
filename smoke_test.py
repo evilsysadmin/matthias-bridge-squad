@@ -568,6 +568,7 @@ with sync_playwright() as p:
         layout_errors=[]
         layout.on('pageerror', lambda e: layout_errors.append(str(e)))
         layout.set_content(HTML)
+        layout.locator('.hq-mission').wait_for(state='visible')
         assert layout.locator('.hq-mission').is_visible()
         assert 'SARGENTO CHATARRA' in layout.locator('.hq-mission').inner_text()
         assert layout.locator('.hq-stat').count() == 3
