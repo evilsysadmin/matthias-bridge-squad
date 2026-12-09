@@ -200,6 +200,11 @@
     .finale-sector b{display:block;font-size:12px;color:#ffdb8d}
     .finale-content .tiny{color:#d8e6d9;margin:6px 0 0}
     .finale-complete{color:#e8ce88;font-size:11px;font-weight:800;letter-spacing:.05em}
+    .replay-brief{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:7px 9px;border-left:2px solid #d5bb78;background:#172e36aa;border-radius:4px;text-align:left;font-size:11px;color:#d9e7da}
+    .replay-brief b{color:#f4d28e;font-size:12px}
+    .replay-brief .replay-order{flex:1 0 100%;line-height:1.35}
+    .replay-delta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:#c3d6cc;border-top:1px solid #7d9d9440;padding-top:7px}
+    .replay-delta b{color:#efdb9c}
   </style>
 </head>
 <body>
@@ -358,6 +363,28 @@
     return `<article class="sector-handoff" data-sector="${next.sector}">${landscape(next.to)}<div class="sector-handoff-copy"><small>SECTOR SUPERADO · SIGUIENTE DESTINO</small><b>${next.name} · ${missionNumber(next.to)}</b><p>${next.brief}</p></div></article>`;
   }
   function missionNumber(n){return String(n).padStart(2,'0');}
+  // Stored stars are a count, not a per-award history. Never guess which
+  // award was missed; the next three-star target requires both conditions.
+  function replayTarget(n,saved=progress){
+    const stars=saved.stars[n-1]||0,best=saved.best[n-1]||0;
+    if(n>saved.unlocked)return {kind:'locked',stars,best,label:'Operación bloqueada'};
+    if(stars===0)return {kind:'first',stars,best,label:'Primera victoria'};
+    if(stars<3)return {kind:'stars',stars,best,label:'Consigue '+(3-stars)+' ★ más'};
+    return {kind:'record',stars,best,label:best>0?'Supera tu récord':'Establece tu récord'};
+  }
+  function replayBrief(n){
+    const target=replayTarget(n);
+    if(target.kind==='first'||target.kind==='locked')return '';
+    const order=target.kind==='stars'?'Rescata al héroe y termina con '+survivorStarTarget(n)+' tropas o más.':'Mejora tu puntuación sin renunciar a las 3★.';
+    return `<div class="replay-brief" data-target="${target.kind}"><b>${target.label}</b><span>${target.stars}/3 ★</span>${target.best>0?`<span>Récord ${target.best.toLocaleString('es-ES')}</span>`:''}<span class="replay-order">${order}</span></div>`;
+  }
+  function replayDelta(report,won){
+    if(!won||report.previousStars===0)return '';
+    const starGain=Math.max(0,report.stars-report.previousStars);
+    const scoreDelta=report.points-report.previousBest;
+    const scoreText=report.previousBest<=0?'Primer récord':scoreDelta>0?'+'+scoreDelta.toLocaleString('es-ES')+' puntos':scoreDelta<0?Math.abs(scoreDelta).toLocaleString('es-ES')+' por debajo del récord':'Récord igualado';
+    return `<div class="replay-delta" data-star-gain="${starGain}" data-score-delta="${scoreDelta}"><span><b>${starGain>0?'+'+starGain+' ★':'Sin nuevas estrellas'}</b> · Mejor marca ${Math.max(report.previousStars,report.stars)}/3 ★</span><span>${scoreText}</span></div>`;
+  }
   function campaignSummary(){
     return {cleared:progress.stars.filter(s=>s>0).length,
       stars:progress.stars.reduce((sum,s)=>sum+s,0),wins:progress.wins};
@@ -443,7 +470,7 @@
       <div class="hq-grid"><div class="hq-title"><h1>MATTHIAS<br><em>BRIDGE</em> SQUAD</h1><div class="hq-commander">${matthiasPortrait()}<div><b>COMANDANTE MATTHIAS</b><p>Un ejército de peones. Una misión. Y un comandante que no admite excusas.</p></div></div></div>
       <article class="hq-mission">${landscape(n)}<div class="mission-dossier"><span class="mission-tag">Operación ${missionNumber(n)} · ${sector}</span>
       <h3>${stageNames[n-1]}</h3><p>Objetivo: derribar a ${bossNames[n-1]}.</p>
-      <p class="objective">Rescata al héroe y conserva ${survivorStarTarget(n)} tropas para las 3★.</p></div></article></div>
+      <p class="objective">Rescata al héroe y conserva ${survivorStarTarget(n)} tropas para las 3★.</p>${replayBrief(n)}</div></article></div>
       ${summary.cleared===12?'<p class="finale-complete">⚑ CAMPAÑA COMPLETADA · '+summary.stars+'/36 ★</p>':''}<div class="hq-stats" aria-label="Progreso de campaña"><div class="hq-stat"><b>${summary.cleared}/12</b><span>Misiones</span></div><div class="hq-stat"><b>${summary.stars}/36</b><span>Estrellas</span></div><div class="hq-stat"><b>${summary.wins}</b><span>Victorias</span></div></div>
       <div class="hq-actions">${btn('play','DESPLEGAR · NIVEL '+missionNumber(n)+' →')}${btn('levels','Mapa de campaña','secondary')}</div>${signoutLink()}
       <details class="hq-controls"><summary>Controles y órdenes de Matthias</summary><p>Mueve el ratón, arrastra o usa <span class="key">A</span> / <span class="key">D</span>. Disparo automático. Esquiva las marcas rojas y dispara al jefe desde el centro.</p></details>
@@ -464,7 +491,7 @@
     }).join('');
     showScreen(`<div class="hq-top"><p class="eyebrow">SHADOWOPS · MAPA DE CAMPAÑA</p><span class="hq-id">${campaignSummary().cleared}/12 COMPLETADAS</span></div>
       <h2>Selecciona operación</h2><div class="sector-grid">${sectors}</div>
-      <div class="selected-brief"><div><span class="mission-tag">Objetivo seleccionado</span><div class="stagename" id="selectedName">${selectedStage}. ${stageNames[selectedStage-1]}</div><p class="tiny">${bossNames[selectedStage-1]}</p></div><div class="target" id="starTarget">3★: rescata al héroe y llega con ${survivorStarTarget(selectedStage)} tropas.</div></div>
+      <div class="selected-brief"><div><span class="mission-tag">Objetivo seleccionado</span><div class="stagename" id="selectedName">${selectedStage}. ${stageNames[selectedStage-1]}</div><p class="tiny">${bossNames[selectedStage-1]}</p></div><div class="target" id="starTarget">3★: rescata al héroe y llega con ${survivorStarTarget(selectedStage)} tropas.</div></div>${replayBrief(selectedStage)}
       <div class="hq-actions">${btn('play','INICIAR OPERACIÓN →')}${btn('menu','← Volver al cuartel','secondary')}</div><div class="hq-footer"><button class="mutedlink" data-action="reset">Borrar progreso local</button></div>`);
     paintMenuLandscapes();
   }
@@ -478,7 +505,7 @@
     ];
     const stars=awards.filter(award=>award.earned).length;
     const points=game.score+game.troops*12+Math.round((game.attack-1)*300)+game.kills*30;
-    return {n,target,awards,stars,points,record:won&&points>progress.best[n-1],
+    return {n,target,awards,stars,points,previousStars:progress.stars[n-1],previousBest:progress.best[n-1],record:won&&points>progress.best[n-1],
       seconds:Math.max(0,Math.floor(game.elapsed))};
   }
   function endMenu(won){
@@ -498,7 +525,7 @@
     showScreen(`<div class="debrief-report"><div class="debrief-header"><div class="debrief-emblem" aria-hidden="true">${won?'⚑':'×'}</div><div><p class="eyebrow">INFORME DE COMBATE · ${won?'VICTORIA':'DERROTA'}</p><h2>${won?'El puente es nuestro.':'Hasta el último peón.'}</h2><span class="mission-tag">OPERACIÓN ${missionNumber(n)} · ${stageNames[n-1]}</span></div></div>
       ${won&&game.bossDestroyedAt!==null?'<div class="wreck-preview"><canvas id="wreckPreview" width="320" height="120" aria-hidden="true"></canvas><span>BLINDADO NEUTRALIZADO</span></div>':''}
       <div class="debrief-stars"><div class="stars" aria-label="${stars} de 3 estrellas">${'★'.repeat(stars)+'☆'.repeat(3-stars)}</div><span class="debrief-record">${report.record?'NUEVO RÉCORD':won?'OPERACIÓN COMPLETADA':'REAGRUPAMIENTO'}</span></div>
-      <div class="debrief-awards">${awards}</div>
+      ${replayDelta(report,won)}<div class="debrief-awards">${awards}</div>
       <div class="rows"><div class="metric"><b>${game.troops}</b><span>Supervivientes</span></div><div class="metric"><b>${game.attack.toFixed(2)}×</b><span>Ataque</span></div><div class="metric"><b>${won?points.toLocaleString('es-ES'):'—'}</b><span>Puntos</span></div></div>
       <p class="tiny star-audit" id="starAudit" data-met="${survivalMet}">${survivalAudit}</p>
       <div class="debrief-intel"><span>Duración <b>${duration}</b></span><span>Máximo de tropas <b>${game.peak}</b></span><span>Puertas <b>${game.gates}/${game.groups.length}</b></span><span>Enemigos <b>${game.kills}</b></span>${game.hero?`<span>Salvas interceptadas <b>${game.heroBlocks}</b></span>`:''}</div>
