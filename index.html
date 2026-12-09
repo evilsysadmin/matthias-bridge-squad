@@ -298,7 +298,7 @@
       groups.push({type:'gate',z,left,right,used:false,id:i});
       const hazardZ=z+12+(r()-.5)*3,side=r()>.5?1:-1;
       if(n>=2||i>0)objects.push({type:'hazard',z:hazardZ,x:side*1.62,used:false,strength:Math.ceil(3+n*.8+i),variant:r()>.4?'barrel':'spikes'});
-      if(n>1&&i<count-1){objects.push({type:'enemy',z:z+17,x:-side*1.64,hp:16+n*4+i*8,maxHp:16+n*4+i*8,strength:3+Math.floor(n*.7),used:false,shotTimer:0,aimX:null,reload:0});}
+      if(n>1&&i<count-1){objects.push({type:'enemy',z:z+17,x:-side*1.64,hp:16+n*4+i*8,maxHp:16+n*4+i*8,strength:3+Math.floor(n*.7),used:false,shotTimer:0,aimX:null,reload:0,firedAt:null,destroyedAt:null});}
     }
     objects.push({type:'crate',z:length*.42,x:n%2?1.62:-1.62,used:false,bonus:0.45+(n>5?0.15:0)});
     objects.push({type:'cage',z:length*.61,x:n%2?-1.62:1.62,hp:20+n*4,maxHp:20+n*4,used:false,liberated:false,reinforcements:7+n*2});
@@ -734,7 +734,7 @@
         else if(o.type==='crate'&&dz<=.8){o.used=true;if(Math.abs(o.x-game.x)<1.23){game.attack=+(game.attack+o.bonus).toFixed(2);floatText(o.x,o.z,'ATK +'+o.bonus.toFixed(2),'#ffda83');burst(o.x,o.z,'#ffd080',23);if(t>toastUntil)say('<b>Matthias:</b> Armamento nuevo. Ahora sí que empieza la fiesta.',3);audio('boost')}else{floatText(o.x,o.z,'PERDIDO','#b5ced3')}}
         else if(o.type==='enemy'){
           if(o.hp>0&&dz<21&&dz>1&&Math.abs(o.x-game.x)<1.95){o.hp-=dt*game.troops*game.attack*.8;game.shots+=dt*12;game.fireTargets.push({x:o.x,z:o.z,kind:'enemy'});if(Math.random()<dt*13)burst(o.x,o.z,'#ffcb92',3);}
-          if(o.hp<=0){o.used=true;o.shotTimer=0;o.aimX=null;game.kills++;game.score+=150;floatText(o.x,o.z,'ENEMIGO CAÍDO','#d7fc97');blast(o.x,o.z,'#ffb78b',14);}
+          if(o.hp<=0){o.used=true;o.destroyedAt=game.elapsed;o.shotTimer=0;o.aimX=null;game.kills++;game.score+=150;floatText(o.x,o.z,'ENEMIGO CAÍDO','#d7fc97');blast(o.x,o.z,'#ffb78b',14);}
           else if(dz<.9){o.used=true;o.shotTimer=0;o.aimX=null;if(Math.abs(o.x-game.x)<1.55){casualty(Math.ceil(o.strength*(o.hp/o.maxHp)),'¡Nos han pillado sin cobertura!');if(state==='lost')return;}}
           else if(dz<31&&dz>1){
             // Sentries lock a ground position, not the player's live location.
@@ -742,6 +742,7 @@
             if(o.shotTimer>0){
               o.shotTimer=Math.max(0,o.shotTimer-dt);
               if(o.shotTimer===0){
+                o.firedAt=game.elapsed;
                 if(Math.abs(game.x-o.aimX)<.88){casualty(Math.max(2,Math.ceil(o.strength*.48)),'¡Nos han fijado la posición! ¡Moveos!',true);if(state==='lost')return;}
                 else{game.score+=35;floatText(game.x,game.world+4,'ESQUIVADO','#b5ffb7');}
                 blast(o.aimX,game.world+4.4,'#ff9c76',12);
@@ -1227,10 +1228,33 @@
     ctx.restore();
   }
   function healthBar(x,y,width,height,ratio,color){roundRect(x-width/2,y,width,height,Math.max(1,height/2),'#081c24dc');roundRect(x-width/2+2,y+2,Math.max(0,(width-4)*clamp(ratio,0,1)),Math.max(0,height-4),Math.max(1,height/2),color);}
+  // The animation is derived from the actual combat state, not a second
+  // firing clock. Recoil cannot occur during a cancelled windup.
+  function sentryPose(o,elapsed,reduced=false){
+    if(o.used){
+      if(o.destroyedAt!=null)return {kind:'wreck',age:clamp((elapsed-o.destroyedAt)/.48,0,1),recoil:0,charge:0};
+      return {kind:'spent',age:1,recoil:0,charge:0};
+    }
+    const age=o.firedAt==null?Infinity:Math.max(0,elapsed-o.firedAt);
+    if(age<.24)return {kind:'fire',age:age/.24,recoil:reduced?0:Math.pow(1-age/.24,2),charge:0};
+    if(o.shotTimer>0)return {kind:'aim',age:0,recoil:0,charge:clamp(1-o.shotTimer,0,1)};
+    return {kind:o.reload>0?'reload':'idle',age:0,recoil:0,charge:0};
+  }
   function drawEnemy(o){
     const q=projected(o.x,o.z);if(q.dz< -1||q.dz>130)return;
-    const s=46*q.p;ctx.save();ctx.translate(q.x,q.y);ctx.globalAlpha=o.used?.15:1;
+    const s=46*q.p,pose=sentryPose(o,game.elapsed,visualReducedMotion);ctx.save();ctx.translate(q.x,q.y);
+    ctx.globalAlpha=pose.kind==='spent'?.15:pose.kind==='wreck'?.85:1;
     fieldShadow(s,q);
+    if(pose.kind==='wreck'){
+      const fall=visualReducedMotion?1:Math.min(1,pose.age*1.6);
+      ctx.save();ctx.translate(0,-s*.13);ctx.rotate(-.27*fall);
+      roundRect(-s*.52,-s*.30,s*1.04,s*.37,s*.06,'#394249');
+      poly([[-s*.43,-s*.28],[-s*.23,-s*.68],[s*.27,-s*.60],[s*.44,-s*.22]],'#71464a','#9a7669');
+      roundRect(-s*.13,-s*.65,s*.47,s*.20,s*.07,'#343c42');
+      line(-s*.24,-s*.52,s*.13,-s*.29,'#c7a28c',Math.max(1,s*.026));ctx.restore();
+      if(!visualReducedMotion&&pose.age<1){ctx.globalAlpha=(1-pose.age)*.35;ctx.fillStyle='#ffb284';ctx.beginPath();ctx.ellipse(0,-s*.48,s*(.17+.2*pose.age),s*.13,0,0,Math.PI*2);ctx.fill();}
+      ctx.restore();return;
+    }
     const armor=ctx.createLinearGradient(-s*.4,-s*1.3,s*.4,-s*.3);
     armor.addColorStop(0,'#bb6e6c');armor.addColorStop(.40,'#8e414b');armor.addColorStop(1,'#492d3b');
     for(const side of [-1,1]){
@@ -1243,8 +1267,16 @@
     roundRect(-s*.29,-s*1.74,s*.58,s*.47,s*.15,'#38434a');
     roundRect(-s*.34,-s*1.62,s*.68,s*.11,s*.045,'#b87770');
     roundRect(-s*.20,-s*1.51,s*.40,s*.10,s*.03,o.shotTimer>0?'#ffbf90':'#b7535e');
+    const lift=pose.kind==='aim'?s*(.12+pose.charge*.08):0, recoil=s*.16*pose.recoil;
+    ctx.save();ctx.translate(-recoil,-lift);
     roundRect(-s*.14,-s*.89,s*.72,s*.17,s*.035,'#202f39');
     roundRect(s*.43,-s*.91,s*.22,s*.21,s*.04,'#5e6a70');
+    if(pose.kind==='aim')roundRect(s*.20,-s*.86,s*.22*pose.charge+.025*s,s*.045,s*.01,'#ffb780');
+    if(pose.kind==='fire'&&pose.age<.55){
+      ctx.globalAlpha=1-pose.age;poly([[s*.64,-s*.81],[s*.86,-s*.99],[s*1.10,-s*.82],[s*.85,-s*.66]],'#ffd184');
+      roundRect(s*.65,-s*.86,s*.20,s*.09,s*.025,'#fff5ce');
+    }
+    ctx.restore();
     if(o.hp/o.maxHp<.5)line(-s*.23,-s*.97,s*.07,-s*.73,'#e2af93',Math.max(1,s*.025));
     healthBar(0,-s*1.93,s*1.3,8*q.p,o.hp/o.maxHp,'#ff8e8b');
     ctx.restore();
