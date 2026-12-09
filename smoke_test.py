@@ -585,6 +585,23 @@ TEST_HTML = HTML.replace(
         return {accurate,intro,locked,advanced,noSpoilers,open,stable,play};
       }finally{progress=previous;selectedStage=selected;mainMenu();}
     };
+    window.__testFormationMarch__ = () => {
+      start(2);
+      const poses=Array.from({length:16},(_,i)=>marchPose(i*.5,0,true));
+      const frames=new Set(poses.map(p=>p.frame)).size===4;
+      const stagger=JSON.stringify(marchPose(5,0,true))!==JSON.stringify(marchPose(5,7,true));
+      const bounded=poses.every(p=>p.frame>=0&&p.frame<4&&p.bob>=-.055&&p.bob<=0&&Math.abs(p.sway)<=.025);
+      const staticPose=JSON.stringify(marchPose(0,0,false));
+      const staticModes=[marchPose(10,4,false),marchPose(10,4,true,true)].every(p=>JSON.stringify(p)===staticPose);
+      const q={x:100,y:100},s=25,pose=marchPose(5,2,true),muzzle=soldierMuzzle(q,s,pose,2);
+      const aligned=Math.abs(muzzle.x-(100+25*(.65+pose.sway)-2))<.00001;
+      const stableWorld=game.world,stableX=game.x,troops=game.troops;
+      const draw=()=>{ctx.fillStyle='#182a30';ctx.fillRect(0,0,W,H);drawSoldier(game.x,game.world+3.8,0);return canvas.toDataURL();};
+      const first=draw();t+=1;const noWallClock=first===draw();
+      game.world+=1.3;const moving=visualReducedMotion||first!==draw();
+      game.world=stableWorld;const unchanged=game.x===stableX&&game.troops===troops;
+      mainMenu();return {frames,stagger,bounded,staticModes,aligned,noWallClock,moving,unchanged};
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -762,6 +779,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        march = page.evaluate('__testFormationMarch__()')
+        assert all(march.values()), march
         intel = page.evaluate('__testMissionIntel__()')
         assert all(intel.values()), intel
         replay_targets = page.evaluate('__testReplayTargets__()')
