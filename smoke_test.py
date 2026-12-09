@@ -797,6 +797,15 @@ with sync_playwright() as p:
         assert page.locator('.debrief-intel').is_visible()
         assert page.locator('#starAudit').get_attribute('data-met') == 'true'
         assert 'Estrella de supervivientes: ' in page.locator('#starAudit').inner_text()
+        # R from victory replays the same operation without erasing progress.
+        before_replay = page.evaluate('__MBS_TEST__.getProgress()')
+        page.keyboard.press('r')
+        assert page.evaluate('__MBS_TEST__.getState()') == 'playing'
+        assert page.evaluate('__MBS_TEST__.getSnapshot().level') == 1
+        assert page.evaluate('__MBS_TEST__.getProgress()') == before_replay
+        page.evaluate('__testStep__(45,-1.65,true)')
+        assert page.evaluate('__MBS_TEST__.getState()') == 'won'
+        assert page.evaluate('__MBS_TEST__.getProgress().wins') == before_replay['wins'] + 1
         # A near miss needs an actionable delta, not an unexplained 2★.
         page.evaluate('__testShowResult__(1,15,true)')
         assert page.locator('#starAudit').get_attribute('data-met') == 'false'
