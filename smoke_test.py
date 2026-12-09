@@ -567,7 +567,10 @@ with sync_playwright() as p:
         layout = browser.new_page(viewport={'width':width,'height':800}, is_mobile=True, has_touch=True)
         layout_errors=[]
         layout.on('pageerror', lambda e: layout_errors.append(str(e)))
-        layout.set_content(HTML)
+        # Use the deterministic in-memory game document used by the rest of
+        # the smoke suite, so the mobile layout validates the same startup
+        # path rather than a separately loaded raw document.
+        layout.set_content(TEST_HTML)
         layout.locator('.hq-mission').wait_for(state='visible')
         assert layout.locator('.hq-mission').is_visible()
         assert 'SARGENTO CHATARRA' in layout.locator('.hq-mission').inner_text()
