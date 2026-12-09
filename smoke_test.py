@@ -602,6 +602,29 @@ TEST_HTML = HTML.replace(
       game.world=stableWorld;const unchanged=game.x===stableX&&game.troops===troops;
       mainMenu();return {frames,stagger,bounded,staticModes,aligned,noWallClock,moving,unchanged};
     };
+    window.__testLateralManeuver__ = () => {
+      start(2);targetX=3;
+      const before=game.x;update(.05);
+      const right=game.x>before&&game.lateralLean>0&&currentSoldierPose(0).tilt>=0;
+      const sameMovement=Math.abs(game.x-lerp(before,3,1-Math.exp(-11*.05)))<1e-8;
+      for(let i=0;i<5;i++){targetX=-3;update(.05);}
+      const left=game.lateralLean<0;
+      targetX=game.x;const prior=Math.abs(game.lateralLean);
+      for(let i=0;i<10;i++)update(.05);
+      const recover=Math.abs(game.lateralLean)<prior;
+      const bounded=Math.abs(nextLateralLean(0,100,.05))<=1&&Math.abs(nextLateralLean(0,-100,.05))<=1;
+      const reduced=maneuverPose(10,0,true,true,true,1);
+      const paused=maneuverPose(10,0,false,false,false,1);
+      const staticPose=reduced.tilt===0&&reduced.compression===1&&paused.tilt===0&&paused.compression===1;
+      const pose=maneuverPose(0,0,false,true,false,1);
+      const muzzle=soldierMuzzle({x:100,y:100},25,pose,0);
+      const x=25*.65,y=25*(-.63)*pose.compression;
+      const aligned=Math.abs(muzzle.x-(100+x*Math.cos(pose.tilt)-y*Math.sin(pose.tilt)))<1e-8;
+      const paint=lean=>{game.lateralLean=lean;ctx.fillStyle='#182a30';ctx.fillRect(0,0,W,H);drawSoldier(game.x,game.world+3.8,0);return canvas.toDataURL();};
+      const different=visualReducedMotion||paint(-1)!==paint(1);
+      start(2);const reset=game.lateralLean===0;
+      mainMenu();return {right,sameMovement,left,recover,bounded,staticPose,aligned,different,reset};
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -779,6 +802,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        maneuver = page.evaluate('__testLateralManeuver__()')
+        assert all(maneuver.values()), maneuver
         march = page.evaluate('__testFormationMarch__()')
         assert all(march.values()), march
         intel = page.evaluate('__testMissionIntel__()')
