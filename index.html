@@ -642,6 +642,27 @@
     source.buffer=audioNoise;filter.type=type;filter.frequency.value=frequency;
     return soundVoice(source,duration,volume,filter,delay);
   }
+  // Original synthetic mechanical signatures. Each event uses at most
+  // three voices, the existing SFX bus and the global voice limiter.
+  const bossSoundProfiles=[
+    {charge:[190,380,.24,2100],fire:[135,48,.23,900],wreck:[100,38,.44,560]},
+    {charge:[260,520,.32,2850],fire:[105,40,.34,680],wreck:[86,32,.50,460]},
+    {charge:[95,180,.40,1100],fire:[82,35,.38,480],wreck:[72,28,.54,380]},
+    {charge:[145,295,.43,1500],fire:[69,30,.43,350],wreck:[58,25,.60,280]}
+  ];
+  function bossSoundPlan(n,event){
+    const family=bossAppearance(n).family,p=bossSoundProfiles[family][event];
+    if(!p)return [];
+    const [from,to,duration,filter]=p,charge=event==='charge',wreck=event==='wreck';
+    const voices=[
+      {kind:'tone',args:[from,to,duration,charge?.045:.075,'triangle']},
+      {kind:'noise',args:[duration,charge?.038:wreck?.15:.12,filter,charge?'bandpass':'lowpass']}
+    ];
+    // Twin tubes have a short mechanical echo, not a second gameplay shot.
+    if(family===1&&!wreck)voices.push({kind:'tone',args:[from*1.35,to*1.2,.10,.035,'triangle',.09]});
+    else if(family===3)voices.push({kind:'tone',args:[from*1.5,to*1.1,.19,.035,'sine']});
+    return voices;
+  }
   function audio(what){
     if(settings.muted)return;
     try{
@@ -652,7 +673,12 @@
         if(what==='tap'||what==='start')audioCtx.resume().catch(()=>{});
         return;
       }
-      if(what==='fire'){
+      if(['boss-charge','boss-fire','boss-wreck'].includes(what)){
+        if(!game||document.hidden)return;
+        for(const voice of bossSoundPlan(game.n,what.slice(5))){
+          if(voice.kind==='tone')soundTone(...voice.args);else soundNoise(...voice.args);
+        }
+      }else if(what==='fire'){
         soundNoise(.065,.065,1800,'bandpass');soundTone(155,76,.045,.032,'triangle');
       }else if(what==='metal'){
         soundNoise(.085,.045,2900,'bandpass');soundTone(680,260,.09,.024,'triangle');
@@ -769,8 +795,8 @@
     }
     trimFx();
   }
-  function blast(x,z,color,count=18){
-    audio(count>=50?'wreck':'impact');
+  function blast(x,z,color,count=18,withSound=true){
+    if(withSound)audio(count>=50?'wreck':'impact');
     burst(x,z,color,count);
     const duration=visualReducedMotion?.22:.48;
     fx.push({kind:'ring',x,z,life:duration,max:duration,color,size:count>=50?62:36});
@@ -896,10 +922,10 @@
       game.bossHp-=dt*game.troops*game.attack*.50*aim;
       game.shots+=dt*15*aim;if(aim>0)game.fireTargets.push({x:0,z:game.length,kind:'boss'});
       if(aim>.01&&Math.random()<dt*12*aim)burst((Math.random()-.5)*1.5,game.length,'#ffd484',3);
-      if(game.bossHp<=0){game.bossHp=0;game.bossDestroyedAt=t;game.score+=1500+game.n*180;endMenu(true);audio('win');blast(0,game.length,'#ffdd86',70);return}
+      if(game.bossHp<=0){game.bossHp=0;game.bossDestroyedAt=t;game.score+=1500+game.n*180;endMenu(true);audio('boss-wreck');audio('win');blast(0,game.length,'#ffdd86',70,false);return}
       game.bossClock+=dt;
-      if(game.bossPhase===1&&game.bossClock>=game.bossFire-1.0){game.bossPhase=2;game.bossAim=game.x;game.bossClock=0;}
-      else if(game.bossPhase===2&&game.bossClock>=1.0){game.bossPhase=3;game.bossClock=0;game.bossBlast=.5;if(Math.abs(game.x-game.bossAim)<1.25){casualty(3+Math.ceil(game.n*.55),'¡Esquivando bombas con los pies, incompetentes!',true);if(state==='lost')return;}else{game.score+=75;floatText(game.x,game.world+5,'ESQUIVADO','#b5ffb7');if(game.n>=3&&t>toastUntil)say('<b>Matthias:</b> ¡Bien esquivado! Quizá merezcas conservar tus extremidades.',3,'pleased');}blast(game.bossAim,game.world+5,'#ff9c76',18)}
+      if(game.bossPhase===1&&game.bossClock>=game.bossFire-1.0){game.bossPhase=2;game.bossAim=game.x;game.bossClock=0;audio('boss-charge');}
+      else if(game.bossPhase===2&&game.bossClock>=1.0){game.bossPhase=3;game.bossClock=0;game.bossBlast=.5;audio('boss-fire');if(Math.abs(game.x-game.bossAim)<1.25){casualty(3+Math.ceil(game.n*.55),'¡Esquivando bombas con los pies, incompetentes!',true);if(state==='lost')return;}else{game.score+=75;floatText(game.x,game.world+5,'ESQUIVADO','#b5ffb7');if(game.n>=3&&t>toastUntil)say('<b>Matthias:</b> ¡Bien esquivado! Quizá merezcas conservar tus extremidades.',3,'pleased');}blast(game.bossAim,game.world+5,'#ff9c76',18,false)}
       else if(game.bossPhase===3&&game.bossClock>=.47){game.bossPhase=1;game.bossClock=0;}
     }
     game.peak=Math.max(game.peak,game.troops);const cue=combatSoundCue();if(cue)audio(cue);hudUpdate();
