@@ -646,6 +646,26 @@ TEST_HTML = HTML.replace(
       start(2);const reset=game.lateralLean===0;
       mainMenu();return {right,sameMovement,left,recover,bounded,staticPose,aligned,different,reset};
     };
+    window.__testBossCombatStance__ = () => {
+      start(4);state='boss';game.world=game.length-14;game.bossPhase=1;
+      game.x=0;targetX=0;update(.05);
+      const aiming=currentSoldierPose(0);
+      const aim=aiming.stance==='aim'&&aiming.weaponOffset<0&&currentSoldierPose(-1).stance==='march';
+      game.bossPhase=2;game.bossAim=0;game.bossClock=.2;
+      const braced=currentSoldierPose(0);
+      const guard=braced.stance==='guard'&&braced.compression<aiming.compression&&currentSoldierPose(-1).stance==='guard';
+      game.x=2.8;targetX=2.8;update(.05);
+      const evaded=currentSoldierPose(0).stance!=='guard';
+      game.fireTargets=[];const noTarget=currentSoldierPose(0).stance==='march';
+      const signatures=['march','aim','guard'].map(stance=>pawnSprite('troop',1,stance).toDataURL());
+      const distinct=new Set(signatures).size===3;
+      const cache=pawnSprite('troop',1,'aim')===pawnSprite('troop',1,'aim')&&pawnCombatSprites.size<=6;
+      const muzzle=soldierMuzzle({x:0,y:0},25,aiming,0);
+      const aligned=Math.abs(muzzle.y-25*(-.63+aiming.weaponOffset)*aiming.compression)<1e-8;
+      state='paused';const pause=currentSoldierPose(0).stance==='march';
+      start(4);const reset=currentSoldierPose(0).stance==='march';
+      mainMenu();return {aim,guard,evaded,noTarget,distinct,cache,aligned,pause,reset};
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -823,6 +843,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        stance = page.evaluate('__testBossCombatStance__()')
+        assert all(stance.values()), stance
         maneuver = page.evaluate('__testLateralManeuver__()')
         assert all(maneuver.values()), maneuver
         march = page.evaluate('__testFormationMarch__()')
