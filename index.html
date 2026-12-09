@@ -205,6 +205,16 @@
     .replay-brief .replay-order{flex:1 0 100%;line-height:1.35}
     .replay-delta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:#c3d6cc;border-top:1px solid #7d9d9440;padding-top:7px}
     .replay-delta b{color:#efdb9c}
+    .mission-intel{border-top:1px solid #8da49e42;padding:7px 0 0;margin-top:8px;text-align:left;color:#c9ddd5;font-size:11px}
+    .mission-intel summary{cursor:pointer;font-size:11px;font-weight:850;letter-spacing:.03em;color:#e5cd94;padding:5px 0}
+    .intel-items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:6px 0}
+    .intel-item{display:flex;align-items:center;gap:6px;min-width:0;background:#162d35b0;border-radius:4px;padding:5px 6px}
+    .intel-item svg{width:24px;height:24px;flex:none;color:#b8d5be}
+    .intel-item[data-kind="sentry"] svg,.intel-item[data-kind="hazard"] svg,.intel-item[data-kind="penalty"] svg{color:#e6a18b}
+    .intel-item b{display:block;color:#e4e6d6;font-size:11px;overflow-wrap:anywhere}
+    .intel-item small{display:block;font-size:10px;overflow-wrap:anywhere;color:#b6c9c1}
+    .mission-intel p{font-size:11px;margin:6px 0;line-height:1.4}
+    @media(max-width:350px){.intel-items{grid-template-columns:1fr}}
   </style>
 </head>
 <body>
@@ -385,6 +395,39 @@
     const scoreText=report.previousBest<=0?'Primer récord':scoreDelta>0?'+'+scoreDelta.toLocaleString('es-ES')+' puntos':scoreDelta<0?Math.abs(scoreDelta).toLocaleString('es-ES')+' por debajo del récord':'Récord igualado';
     return `<div class="replay-delta" data-star-gain="${starGain}" data-score-delta="${scoreDelta}"><span><b>${starGain>0?'+'+starGain+' ★':'Sin nuevas estrellas'}</b> · Mejor marca ${Math.max(report.previousStars,report.stars)}/3 ★</span><span>${scoreText}</span></div>`;
   }
+  // Briefing describes the generated mission, never its lane coordinates,
+  // sequence, or optimal gate choices. Locked operations stay undisclosed.
+  function missionIntel(data){
+    const hazards=data.objects.filter(o=>o.type==='hazard');
+    const sentries=data.objects.filter(o=>o.type==='enemy');
+    const crates=data.objects.filter(o=>o.type==='crate');
+    const cages=data.objects.filter(o=>o.type==='cage');
+    const ops=data.groups.flatMap(g=>[g.left,g.right]);
+    const penalties=ops.some(o=>o.op==='−'||o.op==='÷');
+    const multiply=ops.some(o=>o.op==='×');
+    return {hazards:hazards.length,barrels:hazards.some(o=>o.variant==='barrel'),spikes:hazards.some(o=>o.variant==='spikes'),
+      sentries:sentries.length,supplies:crates.length,rescue:cages.length>0,penalties,multiply,boss:true};
+  }
+  const intelIcons={
+    sentry:'<path d="M7 9V5h10v4M5 10h14v10H5zM8 13h8m-4 0v5"/>',
+    hazard:'<path d="M12 3 22 21H2zM12 9v5m0 3v1"/>',
+    penalty:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 12h8"/>',
+    supplies:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M3 11h18M12 13v5m-2.5-2.5h5"/>',
+    rescue:'<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 3v18m6-18v18M5 10h14"/>',
+    multiply:'<path d="M4 20V4h16v16M8 8l8 8m0-8-8 8"/>'
+  };
+  function missionIntelMarkup(n){
+    if(n>progress.unlocked)return '';
+    const intel=missionIntel(levelData(n)),items=[];
+    const add=(kind,title,hint)=>items.push(`<div class="intel-item" data-kind="${kind}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${intelIcons[kind]}</svg><div><b>${title}</b><small>${hint}</small></div></div>`);
+    if(intel.sentries)add('sentry','Tiradores','Esquiva la posición fijada');
+    if(intel.hazards)add('hazard',intel.barrels&&intel.spikes?'Barriles y pinchos':intel.barrels?'Barriles':'Pinchos','Evita los obstáculos');
+    if(intel.penalties)add('penalty','Puertas de penalización','Pueden reducir tus tropas');
+    if(intel.multiply)add('multiply','Multiplicadores','Compara las puertas');
+    if(intel.supplies)add('supplies','Armamento','Aumenta el ataque');
+    if(intel.rescue)add('rescue','Prisionero','Rescata al héroe');
+    return `<details class="mission-intel"><summary>Reconocimiento táctico · ${items.length} indicios</summary><div class="intel-items">${items.join('')}</div><p><b>Objetivo final:</b> ${bossNames[n-1]}. Mantén la escuadra centrada para disparar y esquiva la artillería.</p></details>`;
+  }
   function campaignSummary(){
     return {cleared:progress.stars.filter(s=>s>0).length,
       stars:progress.stars.reduce((sum,s)=>sum+s,0),wins:progress.wins};
@@ -470,7 +513,7 @@
       <div class="hq-grid"><div class="hq-title"><h1>MATTHIAS<br><em>BRIDGE</em> SQUAD</h1><div class="hq-commander">${matthiasPortrait()}<div><b>COMANDANTE MATTHIAS</b><p>Un ejército de peones. Una misión. Y un comandante que no admite excusas.</p></div></div></div>
       <article class="hq-mission">${landscape(n)}<div class="mission-dossier"><span class="mission-tag">Operación ${missionNumber(n)} · ${sector}</span>
       <h3>${stageNames[n-1]}</h3><p>Objetivo: derribar a ${bossNames[n-1]}.</p>
-      <p class="objective">Rescata al héroe y conserva ${survivorStarTarget(n)} tropas para las 3★.</p>${replayBrief(n)}</div></article></div>
+      <p class="objective">Rescata al héroe y conserva ${survivorStarTarget(n)} tropas para las 3★.</p>${replayBrief(n)}${missionIntelMarkup(n)}</div></article></div>
       ${summary.cleared===12?'<p class="finale-complete">⚑ CAMPAÑA COMPLETADA · '+summary.stars+'/36 ★</p>':''}<div class="hq-stats" aria-label="Progreso de campaña"><div class="hq-stat"><b>${summary.cleared}/12</b><span>Misiones</span></div><div class="hq-stat"><b>${summary.stars}/36</b><span>Estrellas</span></div><div class="hq-stat"><b>${summary.wins}</b><span>Victorias</span></div></div>
       <div class="hq-actions">${btn('play','DESPLEGAR · NIVEL '+missionNumber(n)+' →')}${btn('levels','Mapa de campaña','secondary')}</div>${signoutLink()}
       <details class="hq-controls"><summary>Controles y órdenes de Matthias</summary><p>Mueve el ratón, arrastra o usa <span class="key">A</span> / <span class="key">D</span>. Disparo automático. Esquiva las marcas rojas y dispara al jefe desde el centro.</p></details>
@@ -491,7 +534,7 @@
     }).join('');
     showScreen(`<div class="hq-top"><p class="eyebrow">SHADOWOPS · MAPA DE CAMPAÑA</p><span class="hq-id">${campaignSummary().cleared}/12 COMPLETADAS</span></div>
       <h2>Selecciona operación</h2><div class="sector-grid">${sectors}</div>
-      <div class="selected-brief"><div><span class="mission-tag">Objetivo seleccionado</span><div class="stagename" id="selectedName">${selectedStage}. ${stageNames[selectedStage-1]}</div><p class="tiny">${bossNames[selectedStage-1]}</p></div><div class="target" id="starTarget">3★: rescata al héroe y llega con ${survivorStarTarget(selectedStage)} tropas.</div></div>${replayBrief(selectedStage)}
+      <div class="selected-brief"><div><span class="mission-tag">Objetivo seleccionado</span><div class="stagename" id="selectedName">${selectedStage}. ${stageNames[selectedStage-1]}</div><p class="tiny">${bossNames[selectedStage-1]}</p></div><div class="target" id="starTarget">3★: rescata al héroe y llega con ${survivorStarTarget(selectedStage)} tropas.</div></div>${replayBrief(selectedStage)}${missionIntelMarkup(selectedStage)}
       <div class="hq-actions">${btn('play','INICIAR OPERACIÓN →')}${btn('menu','← Volver al cuartel','secondary')}</div><div class="hq-footer"><button class="mutedlink" data-action="reset">Borrar progreso local</button></div>`);
     paintMenuLandscapes();
   }
