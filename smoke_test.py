@@ -244,6 +244,27 @@ TEST_HTML = HTML.replace(
       mainMenu();const menu=ui.deployment.hidden;
       return {initial,live,priority,expired,noReplay,retry,menu};
     };
+    window.__testCommanderGesture__ = () => {
+      start(2);
+      const advance=commanderGesture(game,state)==='advance';
+      game.elapsed=2.5;const expired=commanderGesture(game,state)==='';
+      const troops=game.troops;
+      game.troops+=3;noteRecruitment(troops,'gate');
+      const reinforce=commanderGesture(game,state)==='reinforce';
+      casualty(2,'');const rally=commanderGesture(game,state)==='rally';
+      game.elapsed+=.8;state='boss';game.bossPhase=1;game.bossIntroAt=game.elapsed;
+      const target=commanderGesture(game,state)==='target';
+      game.bossPhase=2;game.bossAim=game.x;
+      const danger=commanderGesture(game,state)==='';
+      game.bossPhase=1;
+      const paint=()=>{ctx.fillStyle='#182a30';ctx.fillRect(0,0,W,H);drawCommanderGesture();return canvas.toDataURL();};
+      const pointing=paint();
+      state='paused';const pause=commanderGesture(game,state)===''&&pointing!==paint();
+      state='won';game.bossDestroyedAt=null;const noFake=commanderGesture(game,state)==='';
+      game.bossDestroyedAt=t;const victory=commanderGesture(game,state)==='victory'&&paint()!==pointing;
+      start(2);const reset=commanderGesture(game,state)==='advance'&&!game.troopChange;
+      mainMenu();return {advance,expired,reinforce,rally,target,danger,pause,noFake,victory,reset};
+    };
     window.__testMatthiasPortrait__ = () => {
       const distinct=new Set(Object.keys(matthiasFaces).map(matthiasArt)).size===4;
       start(1);
@@ -850,6 +871,8 @@ with sync_playwright() as p:
         assert all(portrait.values()), portrait
         deployment = page.evaluate('__testDeployment__()')
         assert all(deployment.values()), deployment
+        gestures = page.evaluate('__testCommanderGesture__()')
+        assert all(gestures.values()), gestures
         depth = page.evaluate('__testBridgeDepth__()')
         assert all(depth.values()), depth
         score = page.evaluate('__testMusicScore__()')
