@@ -1819,6 +1819,34 @@
     }
     ctx.restore();
   }
+  // Command gestures are short reactions to existing events, with no
+  // extra commands, attacks, timers or dialogue. Danger takes priority.
+  function commanderGesture(g,mode){
+    if(mode==='won'&&g.bossDestroyedAt!=null)return 'victory';
+    if(mode!=='playing'&&mode!=='boss')return '';
+    if(mode==='boss'&&(g.bossPhase===2||g.bossPhase===3)&&Math.abs(g.x-g.bossAim)<1.25)return '';
+    if(g.troopChange&&g.elapsed-g.troopChange.at<.7)return g.troopChange.kind==='loss'?'rally':'reinforce';
+    if(mode==='boss'&&g.bossIntroAt!=null&&g.elapsed-g.bossIntroAt<1.6)return 'target';
+    if(mode==='playing'&&g.deployment&&g.elapsed<2.4)return 'advance';
+    return '';
+  }
+  function drawCommanderGesture(){
+    const gesture=commanderGesture(game,state);if(!gesture)return;
+    const q=projected(game.x,game.world+5.5),s=52*q.p*(Math.min(W/900,1.2)*.25+.75);
+    const pose=currentSoldierPose(-1);
+    const points={advance:[-.76,-1.20],target:[-.88,-1.02],rally:[-.63,-1.34],reinforce:[-.65,-1.46],victory:[-.56,-1.65]};
+    const [x,y]=points[gesture],wave=visualReducedMotion?0:Math.sin(game.elapsed*12)*.025;
+    ctx.save();ctx.translate(q.x,q.y);ctx.rotate(pose.tilt);ctx.scale(1,pose.compression);
+    ctx.translate(pose.sway*s,pose.bob*s);
+    // Overlay the existing left sleeve with a raised, gold-trimmed glove.
+    line(-s*.36,-s*.75,-s*.44,-s*.65,'#30443e',s*.20);
+    line(-s*.44,-s*.65,x*s,(y+wave)*s,'#293c38',s*.19);
+    line(-s*.44,-s*.65,x*s,(y+wave)*s,'#87916b',s*.105);
+    roundRect((x-.10)*s,(y+wave-.10)*s,s*.20,s*.19,s*.045,'#d7cf9f');
+    roundRect((x-.09)*s,(y+wave+.04)*s,s*.18,s*.045,s*.01,'#f1cb75');
+    if(gesture==='target'||gesture==='advance')line(x*s,(y+wave)*s,(x-.14)*s,(y+wave-.065)*s,'#eee0ab',s*.065);
+    ctx.restore();
+  }
   function drawSquad(){if(!game)return;const count=Math.min(54,game.troops),cols=7;if(state==='boss'&&game.bossPhase===3)drawBossImpact();
     drawLossCue();drawRecruitmentCue();drawSquadTracers(count);
     // Draw rear ranks first, leader last: keeps the hero readable.
@@ -1832,7 +1860,7 @@
       textDraw(game.heroGuard?'🛡':'★',escort.x,escort.y-54*escort.p,
         Math.max(11,22*escort.p),game.heroGuard?'#e6ffab':'#ffda91');
     }
-    drawSoldier(game.x,game.world+5.5,-1,true);
+    drawSoldier(game.x,game.world+5.5,-1,true);drawCommanderGesture();
     const p=projected(game.x,game.world+5.5),badgeY=p.y-85*p.p;if(game.troops>10){roundRect(p.x-25*p.p,badgeY-18*p.p,50*p.p,21*p.p,8*p.p,'#082a32dd');textDraw('×'+game.troops,p.x,badgeY-7*p.p,Math.max(9,17*p.p),'#eaffb6');}
 
   }
