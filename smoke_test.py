@@ -442,6 +442,25 @@ TEST_HTML = HTML.replace(
       start(2);hudUpdate();const retry=!game.lossCue&&!game.troopChange&&ui.count.parentElement.dataset.change==='';
       mainMenu();return {shield,loss,lossHud,expired,resetHud,capped,bounded,gate,gain,truncated,retry};
     };
+    window.__testSentryAnimation__ = () => {
+      start(2);const o=game.objects.find(o=>o.type==='enemy');
+      game.world=o.z-25;game.x=2.8;targetX=2.8;
+      const idle=sentryPose(o,game.elapsed).kind==='idle';
+      update(.05);const aiming=sentryPose(o,game.elapsed).kind==='aim';
+      const fixed=o.aimX;
+      game.x=fixed<0?2.8:-2.8;targetX=game.x;
+      o.shotTimer=.01;update(.05);
+      const fired=o.firedAt===game.elapsed&&sentryPose(o,game.elapsed).kind==='fire';
+      const reduced=sentryPose(o,game.elapsed,true).recoil===0;
+      const paint=()=>{ctx.fillStyle='#182a30';ctx.fillRect(0,0,W,H);drawEnemy(o);return canvas.toDataURL();};
+      const flash=paint();game.elapsed+=.3;const reload=sentryPose(o,game.elapsed).kind==='reload'&&flash!==paint();
+      o.hp=0;update(.05);const killed=o.used&&o.destroyedAt===game.elapsed&&sentryPose(o,game.elapsed).kind==='wreck';
+      const first=paint();game.elapsed+=.6;const settled=sentryPose(o,game.elapsed).age===1;
+      const wreck=paint();const distinct=visualReducedMotion||first!==wreck;
+      const stable=game.kills===1&&o.shotTimer===0&&o.aimX===null;
+      start(2);const fresh=game.objects.find(o=>o.type==='enemy');const reset=fresh.firedAt===null&&fresh.destroyedAt===null;
+      mainMenu();return {idle,aiming,fired,reduced,reload,killed,settled,distinct,stable,reset};
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -619,6 +638,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        sentry_animation = page.evaluate('__testSentryAnimation__()')
+        assert all(sentry_animation.values()), sentry_animation
         impact = page.evaluate('__testSquadImpact__()')
         assert all(impact.values()), impact
         warnings = page.evaluate('__testWarningLayer__()')
