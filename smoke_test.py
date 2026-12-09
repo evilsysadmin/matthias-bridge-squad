@@ -400,6 +400,28 @@ TEST_HTML = HTML.replace(
         return {slowDown,reduced,floor,conservative,recovered,hysteresis,high,low,auto,gap,pause,stable};
       }finally{setGraphicsMode(previous);mainMenu();}
     };
+    window.__testWarningLayer__ = () => {
+      const previous=settings.graphics;
+      const paint=()=>{
+        ctx.fillStyle='#182a30';ctx.fillRect(0,0,W,H);
+        drawTacticalWarnings();return canvas.toDataURL();
+      };
+      try{
+        start(2);const enemy=game.objects.find(o=>o.type==='enemy');
+        game.world=enemy.z-12;enemy.shotTimer=.7;enemy.aimX=-1.65;
+        setGraphicsMode('high');const sentry=paint();
+        setGraphicsMode('low');const parity=sentry===paint();
+        game.x=2.8;const fixed=sentry===paint();
+        enemy.used=true;const absent=paint();const retired=absent!==sentry;
+        state='boss';game.world=game.length-14;game.bossPhase=2;game.bossAim=0;
+        const artillery=paint();
+        setGraphicsMode('high');const bossParity=artillery===paint();
+        game.x=2.8;const bossFixed=artillery===paint();
+        state='paused';const cleared=paint()===absent;
+        const stable=game.bossPhase===2&&game.bossAim===0&&enemy.aimX===-1.65;
+        return {parity,fixed,retired,bossParity,bossFixed,cleared,stable,visible:artillery!==absent};
+      }finally{setGraphicsMode(previous);mainMenu();}
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -577,6 +599,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        warnings = page.evaluate('__testWarningLayer__()')
+        assert all(warnings.values()), warnings
         quality = page.evaluate('__testAdaptiveQuality__()')
         assert all(quality.values()), quality
         page.locator('.audio-settings summary').click()

@@ -1217,18 +1217,32 @@
     if(o.hp/o.maxHp<.5)line(-s*.23,-s*.97,s*.07,-s*.73,'#e2af93',Math.max(1,s*.025));
     healthBar(0,-s*1.93,s*1.3,8*q.p,o.hp/o.maxHp,'#ff8e8b');
     ctx.restore();
-    // Telegraph from the sentry to a FIXED spot on the player's lane.
-    // The red marker persists for the full windup but never follows a dodge.
-    if(o.shotTimer>0&&o.aimX!==null){
-      const hit=projected(o.aimX,game.world+4.4);
-      const pulse=visualReducedMotion?.55:.4+.3*Math.sin(t*17);
-      ctx.save();
-      line(q.x,q.y-s*1.1,hit.x,hit.y-8*hit.p,'#ff8067a8',Math.max(1,2.2*hit.p));
-      ctx.fillStyle=`rgba(255,88,82,${pulse})`;ctx.beginPath();
-      ctx.ellipse(hit.x,hit.y,Math.max(8,26*hit.p),Math.max(4,10*hit.p),0,0,Math.PI*2);ctx.fill();
-      textDraw('⚠',hit.x,hit.y-34*hit.p,Math.max(12,21*hit.p),'#ffd1a0');
-      ctx.restore();
+  }
+  // Draw live danger indicators after units and particles, independently of
+  // decorative quality. The existing collision widths remain authoritative.
+  function drawTacticalWarnings(){
+    ctx.save();
+    if(state==='playing'){
+      for(const o of game.objects){
+        if(o.type!=='enemy'||o.used||o.shotTimer<=0||o.aimX===null||!objectInView(o,game.world))continue;
+        const q=projected(o.x,o.z),hit=projected(o.aimX,game.world+4.4),s=46*q.p;
+        const pulse=visualReducedMotion?.55:.4+.25*Math.sin(t*17);
+        line(q.x,q.y-s*1.1,hit.x,hit.y-8*hit.p,'#ff8067a8',Math.max(1,2.2*hit.p));
+        const rx=Math.max(8,26*hit.p),ry=Math.max(4,10*hit.p);
+        ctx.beginPath();ctx.ellipse(hit.x,hit.y,rx,ry,0,0,Math.PI*2);
+        ctx.fillStyle=`rgba(255,88,82,${pulse})`;ctx.fill();
+        ctx.strokeStyle='#ffcfad';ctx.lineWidth=1.5;ctx.stroke();
+        textDraw('⚠',hit.x,hit.y-34*hit.p,Math.max(12,21*hit.p),'#ffd1a0');
+      }
+    }else if(state==='boss'&&game.bossPhase===2){
+      const aim=projected(game.bossAim,game.world+4),aw=Math.max(8,Math.min(W*.115,H*.145)*1.25);
+      const pulse=visualReducedMotion?.55:.5+.15*Math.sin(t*20);
+      // A restrained translucent outline leaves the soldiers readable.
+      poly([[aim.x-aw,aim.y+12],[aim.x+aw,aim.y+12],[aim.x+aw*.65,aim.y-120],[aim.x-aw*.65,aim.y-120]],`rgba(255,83,81,${pulse*.24})`,'#ff8988');
+      roundRect(aim.x-64,aim.y-139,128,22,5,'#35262fee');
+      textDraw('⚠ ARTILLERÍA',aim.x,aim.y-128,Math.max(10,Math.min(W/65,15)),'#ffdad3');
     }
+    ctx.restore();
   }
   // Twelve bosses, four mechanical silhouettes and individual paint schemes.
   // This is cosmetic only: the existing boss position, aim, HP and timing
@@ -1515,7 +1529,7 @@
     }
     ctx.restore();
   }
-  function drawSquad(){if(!game)return;const count=Math.min(54,game.troops),cols=7;if(state==='boss'&&game.bossPhase===2){const aim=projected(game.bossAim,game.world+4),aw=Math.max(8,Math.min(W*.115,H*.145)*1.25);ctx.save();ctx.globalAlpha=.65+.2*Math.sin(t*20);poly([[aim.x-aw,aim.y+12],[aim.x+aw,aim.y+12],[aim.x+aw*.65,aim.y-120],[aim.x-aw*.65,aim.y-120]],'#ff53515a','#ff8988');textDraw('⚠ ARTILLERÍA',aim.x,aim.y-126,Math.max(9,Math.min(W/65,15)),'#ffdad3');ctx.restore();}else if(state==='boss'&&game.bossPhase===3&&game.bossBlast>0){const aim=projected(game.bossAim,game.world+4);ctx.beginPath();ctx.arc(aim.x,aim.y,70*(game.bossBlast/.5),0,Math.PI*2);ctx.fillStyle='#ffba6270';ctx.fill();}
+  function drawSquad(){if(!game)return;const count=Math.min(54,game.troops),cols=7;if(state==='boss'&&game.bossPhase===3&&game.bossBlast>0){const aim=projected(game.bossAim,game.world+4);ctx.beginPath();ctx.arc(aim.x,aim.y,70*(game.bossBlast/.5),0,Math.PI*2);ctx.fillStyle='#ffba6270';ctx.fill();}
     drawRecruitmentCue();drawSquadTracers(count);
     // Draw rear ranks first, leader last: keeps the hero readable.
     for(let i=count-1;i>=0;i--){const row=Math.floor(i/cols),col=i%cols,entries=Math.min(cols,count-row*cols),offset=col-(entries-1)/2,x=clamp(game.x+offset*.43,-3.5,3.5),z=game.world+3.8-row*.59;const fresh=game.recruitment&&i>=game.recruitment.from&&i<game.recruitment.to;const age=recruitmentProgress();const entry=fresh&&!visualReducedMotion?(1-age)*(1-age)*1.25:0;drawSoldier(x,z-entry,i)}
@@ -1581,7 +1595,7 @@
     return o.type==='gate'?dz>=-.6&&dz<=125:dz>=-1&&dz<=(o.type==='boss'?140:130);
   }
   function drawWorld(dt){if(!game)return;ctx.save();if(screenShake>.1){ctx.translate((Math.random()-.5)*screenShake,(Math.random()-.5)*screenShake);screenShake*=.89;}drawBackground();drawAtmosphere();drawBridge();for(const o of game.renderOrder){if(!objectInView(o,game.world))continue;if(o.type==='gate')drawGate(o);else if(o.type==='hazard')drawHazard(o);else if(o.type==='crate')drawCrate(o);else if(o.type==='enemy')drawEnemy(o);else if(o.type==='cage')drawCage(o);else if(o.type==='boss')drawBoss()}
-    drawSquad();drawFloatingAndFx(dt);ctx.restore();updateWreckPreview();}
+    drawSquad();drawFloatingAndFx(dt);drawTacticalWarnings();ctx.restore();updateWreckPreview();}
   // Keep the simulation and active combat at the browser's native cadence.
   // Only modal-covered scenery can use a smaller rendering budget.
   // Opt-in, local-only instrumentation; no persistent samples or network.
