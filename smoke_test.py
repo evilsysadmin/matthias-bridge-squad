@@ -513,6 +513,30 @@ TEST_HTML = HTML.replace(
         return {boundaries,invalid,preview,next,live,priority,retry,loss,same,final};
       }finally{progress=previous;save(PROGRESS_KEY,progress);mainMenu();}
     };
+    window.__testCampaignFinale__ = () => {
+      const previous=JSON.parse(JSON.stringify(progress));
+      try{
+        progress={unlocked:12,stars:Array(12).fill(0),best:Array(12).fill(0),wins:0};
+        start(12);endMenu(true);
+        const card=()=>ui.modal.querySelector('.campaign-finale');
+        const partial=card()?.dataset.complete==='false'&&card()?.dataset.perfect==='false'&&card().textContent.includes('1/12');
+        const art=card()?.querySelector('canvas');
+        const painted=!!art&&art.getContext('2d').getImageData(10,10,1,1).data[3]>0;
+        progress.stars=Array(12).fill(1);progress.best=Array(12).fill(100);
+        start(12);endMenu(true);
+        const complete=card()?.dataset.complete==='true'&&card()?.dataset.perfect==='false';
+        const stats=campaignFinaleStats(progress);
+        const records=stats.bestTotal===progress.best.reduce((a,b)=>a+b,0)&&stats.sectors.length===4;
+        progress.stars=Array(12).fill(3);
+        start(12);endMenu(true);
+        const perfect=card()?.dataset.perfect==='true'&&card().textContent.includes('36/36');
+        const unchanged=campaignFinaleStats(progress).stars===36&&progress.unlocked===12;
+        mainMenu();const hq=!!ui.modal.querySelector('.finale-complete');
+        start(12);endMenu(false);const loss=!card();
+        start(1);endMenu(true);const normal=!card();
+        return {partial,painted,complete,records,perfect,unchanged,hq,loss,normal};
+      }finally{progress=previous;save(PROGRESS_KEY,progress);mainMenu();}
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -690,6 +714,8 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        finale = page.evaluate('__testCampaignFinale__()')
+        assert all(finale.values()), finale
         handoff = page.evaluate('__testSectorHandoff__()')
         assert all(handoff.values()), handoff
         artillery = page.evaluate('__testBossArtillery__()')
