@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 33656)
-Total output lines: 1827
-
 <!doctype html>
 <html lang="es">
 <head>
@@ -175,6 +172,8 @@ Total output lines: 1827
     .diagnostic-setting{display:flex;align-items:center;gap:8px;color:#c5dcd5;font-size:12px;margin:10px 0;text-align:left}
     .graphics-setting{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:9px 0;font-size:12px;color:#d0e3de}
     .graphics-setting select{min-width:0;max-width:65%;background:#102732;color:#e0efde;border:1px solid #8eaaa5;border-radius:6px;padding:7px;font:inherit}
+    .hud .stat.soldiers[data-change="loss"] .value{color:#ffaaa0;text-shadow:0 0 8px #f67b6544}
+    .hud .stat.soldiers[data-change="gain"] .value{color:#dfff9c;text-shadow:0 0 8px #a6e87444}
   </style>
 </head>
 <body>
@@ -299,14 +298,14 @@ Total output lines: 1827
       groups.push({type:'gate',z,left,right,used:false,id:i});
       const hazardZ=z+12+(r()-.5)*3,side=r()>.5?1:-1;
       if(n>=2||i>0)objects.push({type:'hazard',z:hazardZ,x:side*1.62,used:false,strength:Math.ceil(3+n*.8+i),variant:r()>.4?'barrel':'spikes'});
-      if(n>1&&i<count-1){objects.push({type:'enemy',z:z+17,x:-side*1.64,hp:16+n*4+i*8,maxHp:16+n*4+i*8,strength:3+Math.floor(n*.7),used:false,shotTimer:0,aimX:null,reload:0});}
+      if(n>1&&i<count-1){objects.push({type:'enemy',z:z+17,x:-side*1.64,hp:16+n*4+i*8,maxHp:16+n*4+i*8,strength:3+Math.floor(n*.7),used:false,shotTimer:0,aimX:null,reload:0,firedAt:null,destroyedAt:null});}
     }
     objects.push({type:'crate',z:length*.42,x:n%2?1.62:-1.62,used:false,bonus:0.45+(n>5?0.15:0)});
     objects.push({type:'cage',z:length*.61,x:n%2?-1.62:1.62,hp:20+n*4,maxHp:20+n*4,used:false,liberated:false,reinforcements:7+n*2});
     if(n>3){objects.push({type:'crate',z:length*.78,x:n%2?-1.62:1.62,used:false,bonus:0.35});}
     return {n,name:stageNames[n-1],boss:bossNames[n-1],length,bossHP:140+n*75+(n>=8?100:0),bossFire:2.7-n*.055,start:7+(n>=6?2:0),speed:10.5+(n>6?1.1:0),theme:stageThemes[n-1],groups,objects:objects.sort((a,b)=>a.z-b.z)};
   }
-  function makeGame(n){const data=levelData(n);return {...data,renderOrder:[...data.groups,...data.objects,{type:'boss',z:data.length}].sort((a,b)=>b.z-a.z),world:0,x:-1.65,tx:-1.65,troops:data.start,attack:1,hero:false,heroGuard:false,heroBlocks:0,bossHp:data.bossHP,bossClock:0,bossPhase:0,bossAim:0,bossBlast:0,bossIntroAt:null,bossDestroyedAt:null,bossPreviewDone:false,fireTargets:[],nextFireSoundAt:0,recruitment:null,deployment:false,score:0,kills:0,gates:0,elapsed:0,peak:data.start,shots:0,stageClear:false,message:'',gateChosen:[]};}
+  function makeGame(n){const data=levelData(n);return {...data,renderOrder:[...data.groups,...data.objects,{type:'boss',z:data.length}].sort((a,b)=>b.z-a.z),world:0,x:-1.65,tx:-1.65,troops:data.start,attack:1,hero:false,heroGuard:false,heroBlocks:0,bossHp:data.bossHP,bossClock:0,bossPhase:0,bossAim:0,bossBlast:0,bossIntroAt:null,bossDestroyedAt:null,bossPreviewDone:false,fireTargets:[],nextFireSoundAt:0,recruitment:null,lossCue:null,troopChange:null,deployment:false,score:0,kills:0,gates:0,elapsed:0,peak:data.start,shots:0,stageClear:false,message:'',gateChosen:[]};}
   function survivorStarTarget(n){return Math.min(40,16+n*2);}
   function resize(){W=innerWidth;H=innerHeight;DPR=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);}
   addEventListener('resize',resize);resize();
@@ -465,7 +464,7 @@ Total output lines: 1827
   }
   function setHudText(node,value){const next=String(value);if(node.textContent!==next)node.textContent=next;}
   function setHudAttr(node,key,value){const next=String(value);if(node.getAttribute(key)!==next)node.setAttribute(key,next);}
-  function hudUpdate(){if(!game)return;setHudText(ui.count,game.troops);setHudText(ui.atk,game.attack.toFixed(1)+'×');const p=clamp(game.world/(game.length-14)*100,0,100);ui.prog.style.width=p.toFixed(1)+'%';setHudAttr(ui.progress,'aria-valuenow',Math.round(p));setHudText(ui.routePercent,Math.round(p)+'%');const inBoss=state==='boss';ui.bossBar.hidden=!inBoss;updateBossArrival();if(inBoss){const hp=Math.round(clamp(game.bossHp/game.bossHP,0,1)*100);setHudText(ui.bossName,game.boss);setHudText(ui.bossPercent,hp+'%');ui.bossFill.style.width=hp+'%';setHudAttr(ui.bossTrack,'aria-valuenow',hp);}ui.guard.hidden=!game.heroGuard;const preview=nextGateForecast();ui.gate.hidden=!preview;if(preview){if(ui.gate.textContent!==preview.label)ui.gate.textContent=preview.label;ui.gate.dataset.best=preview.best;}else delete ui.gate.dataset.best;const threat=sentryDirective();ui.threat.hidden=!threat;if(threat&&ui.threat.textContent!==threat)ui.threat.textContent=threat;const boss=bossDirective();ui.boss.hidden=!boss;if(boss){if(ui.boss.textContent!==boss.label)ui.boss.textContent=boss.label;ui.boss.dataset.kind=boss.kind;}else delete ui.boss.dataset.kind;ui.hud.dataset.alert=String(!!threat||boss?.kind==='danger');updateDeployment(threat);ui.toast.hidden=t>toastUntil;setHudText(ui.mute,settings.muted?'♩':'♫');setHudAttr(ui.mute,'aria-pressed',settings.muted);}
+  function hudUpdate(){if(!game)return;setHudText(ui.count,game.troops);const troopStat=ui.count.parentElement,change=troopChangeKind();if(troopStat.dataset.change!==change)troopStat.dataset.change=change;setHudText(ui.atk,game.attack.toFixed(1)+'×');const p=clamp(game.world/(game.length-14)*100,0,100);ui.prog.style.width=p.toFixed(1)+'%';setHudAttr(ui.progress,'aria-valuenow',Math.round(p));setHudText(ui.routePercent,Math.round(p)+'%');const inBoss=state==='boss';ui.bossBar.hidden=!inBoss;updateBossArrival();if(inBoss){const hp=Math.round(clamp(game.bossHp/game.bossHP,0,1)*100);setHudText(ui.bossName,game.boss);setHudText(ui.bossPercent,hp+'%');ui.bossFill.style.width=hp+'%';setHudAttr(ui.bossTrack,'aria-valuenow',hp);}ui.guard.hidden=!game.heroGuard;const preview=nextGateForecast();ui.gate.hidden=!preview;if(preview){if(ui.gate.textContent!==preview.label)ui.gate.textContent=preview.label;ui.gate.dataset.best=preview.best;}else delete ui.gate.dataset.best;const threat=sentryDirective();ui.threat.hidden=!threat;if(threat&&ui.threat.textContent!==threat)ui.threat.textContent=threat;const boss=bossDirective();ui.boss.hidden=!boss;if(boss){if(ui.boss.textContent!==boss.label)ui.boss.textContent=boss.label;ui.boss.dataset.kind=boss.kind;}else delete ui.boss.dataset.kind;ui.hud.dataset.alert=String(!!threat||boss?.kind==='danger');updateDeployment(threat);ui.toast.hidden=t>toastUntil;setHudText(ui.mute,settings.muted?'♩':'♫');setHudAttr(ui.mute,'aria-pressed',settings.muted);}
   // Lightweight original synthesized effects. No downloads or game RNG.
   // A shared output and hard voice limit prevent stacked events from clipping.
   let audioMaster=null,audioNoise=null,activeVoices=0;
@@ -544,7 +543,230 @@ Total output lines: 1827
   }
   // Four original modal scores; 16-bar harmonic plans, with phrase
   // variations over four cycles. Scheduling uses the audio clock, not RNG.
-  const sector…3656 tokens truncated…blast(0,game.length,'#ffdd86',70);return}
+  const sectorScores=[
+    {beat:.78,root:45,mode:[0,2,3,5,7,9,10],plan:[0,5,3,4,0,2,5,4,0,3,6,4,5,3,4,0]},
+    {beat:.68,root:43,mode:[0,1,3,5,7,8,10],plan:[0,1,0,4,5,1,3,0,0,6,1,4,3,5,1,0]},
+    {beat:.62,root:40,mode:[0,2,3,5,7,8,10],plan:[0,0,5,4,0,3,6,4,5,5,0,4,3,6,4,0]},
+    {beat:.86,root:47,mode:[0,2,3,5,7,9,10],plan:[0,3,5,2,0,6,3,4,5,2,6,0,3,5,4,0]}
+  ];
+  let musicBus=null,musicSector=-1,musicBeat=0,musicNext=0;
+  const musicVoices=new Set();
+  function scoreNote(profile,degree,octave=0){
+    const len=profile.mode.length;
+    return profile.root+profile.mode[((degree%len)+len)%len]+12*(Math.floor(degree/len)+octave);
+  }
+  function musicPhrase(sector,beat){
+    const p=sectorScores[sector],bar=Math.floor(beat/4),step=beat%4;
+    const chord=p.plan[bar%p.plan.length],variation=Math.floor(bar/p.plan.length)%4;
+    const melody=[[4,2,5,1],[2,5,3,6],[5,3,1,4],[1,4,6,2]][variation];
+    return {duration:p.beat,bass:step===0?scoreNote(p,chord,-1):null,
+      chord:step===0?[0,2,4,6].map(d=>scoreNote(p,chord+d)):[],
+      melody:step===1||step===3?scoreNote(p,chord+melody[(step+bar)%4],1):null};
+  }
+  function musicAllowed(){
+    return !!game&&['playing','boss'].includes(state)&&!document.hidden&&!settings.musicMuted&&settings.musicVolume>0;
+  }
+  function unlockMusic(){
+    if(settings.musicMuted||settings.musicVolume===0)return;
+    try{if(audioOutput()&&audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});}catch{}
+  }
+  function applyMusicVolume(){
+    if(musicBus&&audioCtx)musicBus.gain.setTargetAtTime(settings.musicMuted?0:settings.musicVolume*.22,audioCtx.currentTime,.04);
+  }
+  function stopMusic(){
+    for(const voice of musicVoices){try{voice.stop();}catch{}}
+    musicVoices.clear();musicSector=-1;musicBeat=0;musicNext=0;
+  }
+  function musicTone(note,when,duration,volume,type='sine'){
+    if(musicVoices.size>=20)return;
+    const o=audioCtx.createOscillator(),gain=audioCtx.createGain();
+    o.type=type;o.frequency.value=440*2**((note-69)/12);
+    gain.gain.setValueAtTime(.0001,when);
+    gain.gain.exponentialRampToValueAtTime(volume,when+Math.min(.18,duration*.20));
+    gain.gain.exponentialRampToValueAtTime(.0001,when+duration);
+    o.connect(gain);gain.connect(musicBus);musicVoices.add(o);
+    o.onended=()=>{musicVoices.delete(o);o.disconnect();gain.disconnect();};
+    try{o.start(when);o.stop(when+duration+.01);}catch(e){o.onended();throw e;}
+  }
+  function tickMusic(){
+    if(!musicAllowed()){if(musicSector!==-1)stopMusic();return;}
+    if(!audioCtx||audioCtx.state!=='running')return;
+    try{
+      if(!musicBus){musicBus=audioCtx.createGain();musicBus.gain.value=settings.musicVolume*.22;musicBus.connect(audioCtx.destination);}
+      const sector=Math.floor((game.n-1)/3),now=audioCtx.currentTime;
+      if(sector!==musicSector){stopMusic();musicSector=sector;musicNext=now+.04;}
+      if(musicNext<now-.2)musicNext=now+.04;
+      if(musicNext>now+.10)return;
+      const phrase=musicPhrase(sector,musicBeat++),when=Math.max(now+.01,musicNext),d=phrase.duration;
+      if(phrase.bass!==null)musicTone(phrase.bass,when,d*3.6,.09,'triangle');
+      for(const note of phrase.chord)musicTone(note,when,d*3.8,.035);
+      if(phrase.melody!==null)musicTone(phrase.melody,when,d*1.35,.055,'triangle');
+      musicNext=when+d;
+    }catch{stopMusic();}
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopMusic();});
+  function combatSoundCue(){
+    if(!game||!['playing','boss'].includes(state)||!game.fireTargets.length||game.elapsed<game.nextFireSoundAt)return null;
+    game.nextFireSoundAt=game.elapsed+.18;
+    return game.fireTargets.some(target=>target.kind==='cage'||target.kind==='boss')?'metal':'fire';
+  }
+  ui.mute.addEventListener('click',()=>{settings.muted=!settings.muted;save(SETTINGS_KEY,settings);applyMute();hudUpdate();if(!settings.muted)audio('tap');});
+  ui.pause.addEventListener('click',()=>{if(state==='playing'||state==='boss')pauseMenu()});
+  function inputPointer(e){
+    if(!(state==='playing'||state==='boss'))return;
+    // Steer to the actual projected commander position, not an arbitrary
+    // fraction of the entire viewport (which changes feel across screens).
+    const rect=canvas.getBoundingClientRect();
+    const scale=Math.min(W*.115,H*.145)/(1+5.5*.042);
+    const screenX=(e.clientX-rect.left)*W/rect.width;
+    targetX=clamp((screenX-W*.5)/scale,-3.23,3.23);
+  }
+  canvas.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||isPointer)inputPointer(e)});
+  canvas.addEventListener('pointerdown',e=>{isPointer=true;canvas.setPointerCapture?.(e.pointerId);inputPointer(e);});
+  canvas.addEventListener('pointerup',()=>isPointer=false);canvas.addEventListener('pointercancel',()=>isPointer=false);
+  addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowleft','arrowright',' ','a','d','p','r','m','escape','enter'].includes(k))e.preventDefault();keys.add(k);if(k==='m'){settings.muted=!settings.muted;save(SETTINGS_KEY,settings);applyMute();hudUpdate();if(!settings.muted)audio('tap');}if(k==='r'&&(state==='playing'||state==='boss'||state==='paused'||state==='lost'||state==='won'))start(selectedStage);if(k==='p'||k==='escape'){if(state==='playing'||state==='boss')pauseMenu();else if(state==='paused'){state=game.bossPhase?'boss':'playing';hideScreen()}}if(k==='enter'&&state==='menu')start(selectedStage)});
+  addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>{keys.clear();if(state==='playing'||state==='boss')pauseMenu()});
+  // Cosmetic events only. Bounded shared budget and no additional simulation
+  // objects: smoke, sparks and shockwaves never participate in hit detection.
+  const FX_LIMIT=180;
+  function trimFx(){if(fx.length>FX_LIMIT)fx.splice(0,fx.length-FX_LIMIT);}
+  function burst(x,z,color,count=13){
+    const amount=visualReducedMotion?Math.max(1,Math.ceil(count/3)):count;
+    for(let i=0;i<amount;i++){
+      const a=Math.random()*Math.PI*2,v=20+Math.random()*100,life=.35+Math.random()*.42;
+      fx.push({kind:'spark',x,z,vx:Math.cos(a)*v,vy:-Math.random()*v-25,
+        up:.12+Math.random()*.22,vu:.4+Math.random()*.6,life,max:life,color,size:2+Math.random()*4});
+    }
+    trimFx();
+  }
+  function blast(x,z,color,count=18){
+    audio(count>=50?'wreck':'impact');
+    burst(x,z,color,count);
+    const duration=visualReducedMotion?.22:.48;
+    fx.push({kind:'ring',x,z,life:duration,max:duration,color,size:count>=50?62:36});
+    if(!visualReducedMotion){
+      const amount=count>=50?12:5;
+      for(let i=0;i<amount;i++){
+        const life=.65+Math.random()*.5;
+        fx.push({kind:'smoke',x:x+(Math.random()-.5)*.8,z:z+(Math.random()-.5),
+          vx:(Math.random()-.5)*22,up:.1,vu:.5+Math.random()*.35,life,max:life,
+          color:'#61747a',size:9+Math.random()*10});
+      }
+    }
+    trimFx();
+  }
+  function floatText(x,z,msg,color='#e9ffc4'){floats.push({x,z,txt:String(msg),color,life:1.35});if(floats.length>28)floats.shift();}
+  function casualty(n,why,ranged=false){const before=game.troops,lost=Math.min(before,Math.max(0,Math.ceil(n)));if(!lost)return;
+    // The freed hero intercepts exactly ONE direct enemy volley.
+    // Environmental traps are still dangerous: positioning remains essential.
+    if(ranged&&game.heroGuard){
+      game.heroGuard=false;game.heroBlocks++;game.score+=60;
+      floatText(game.x,game.world+5,'🛡 BLOQUEADO','#eaffae');
+      blast(game.x,game.world+5,'#e4ffac',16);audio('boost');
+      say('<b>Matthias:</b> El héroe ha parado el disparo. ¡Por fin alguien útil!',3.1,'pleased');
+      hudUpdate();
+      return;
+    }
+    game.troops-=lost;noteTroopLoss(before,'hit');screenShake=visualReducedMotion?0:Math.min(11,screenShake+lost*.26);floatText(game.x,game.world+4,`−${lost}`, '#ff9d9e');audio('hurt');
+    if(game.troops<=0){game.troops=0;endMenu(false);audio('lose');return;}
+    // Matthias saves his insults for serious tactical errors, not every scratch.
+    if(why&&(lost>=6||lost>=before*.4)&&t>toastUntil)say(`<b>Matthias:</b> ${why}`,2.5,'stern');
+  }
+  // Cosmetic reinforcement cue: actual troops join immediately in the
+  // simulation. Only the newest visible ranks animate, not extra units.
+  function noteRecruitment(before,source){
+    const gained=game.troops-before;
+    if(gained<=0)return;
+    game.troopChange={at:game.elapsed,kind:'gain',amount:gained};
+    game.recruitment={at:game.elapsed,from:Math.min(54,before),to:Math.min(54,game.troops),gained,source};
+  }
+  function recruitmentProgress(){
+    if(!game?.recruitment)return 1;
+    return clamp((game.elapsed-game.recruitment.at)/.65,0,1);
+  }
+  function drawRecruitmentCue(){
+    if(!game.recruitment||!['playing','boss'].includes(state))return;
+    const age=recruitmentProgress();if(age>=1)return;
+    const p=projected(game.x,game.world+4.0),s=25*p.p;
+    ctx.save();ctx.globalAlpha=(1-age)*.8;
+    ctx.strokeStyle='#c8f89d';ctx.lineWidth=Math.max(1,2.4*p.p);
+    const r=s*(visualReducedMotion?2.2:1.6+age*1.6);
+    ctx.beginPath();ctx.ellipse(p.x,p.y,r,r*.35,0,0,Math.PI*2);ctx.stroke();
+    ctx.restore();
+  }
+  // Brief armor fragments mark actual lost visible ranks, never extra units.
+  function noteTroopLoss(before,source){
+    const lost=before-game.troops;if(lost<=0)return;
+    const visibleBefore=Math.min(54,before),visibleAfter=Math.min(54,game.troops),fragments=[];
+    for(let i=visibleBefore-1;i>=visibleAfter&&fragments.length<6;i--){
+      const row=Math.floor(i/7),entries=Math.min(7,visibleBefore-row*7),offset=i%7-(entries-1)/2;
+      fragments.push({x:clamp(game.x+offset*.43,-3.5,3.5),z:game.world+3.8-row*.59,side:i%2?1:-1});
+    }
+    game.lossCue={at:game.elapsed,lost,source,fragments};
+    game.troopChange={at:game.elapsed,kind:'loss',amount:lost};
+    // A hit can remove new ranks before their entry animation completes.
+    if(game.recruitment)game.recruitment.to=Math.min(game.recruitment.to,visibleAfter);
+  }
+  function troopChangeKind(){
+    return game?.troopChange&&game.elapsed-game.troopChange.at<.7&&['playing','boss'].includes(state)?game.troopChange.kind:'';
+  }
+  function drawLossCue(){
+    if(!game.lossCue||!['playing','boss'].includes(state))return;
+    const age=clamp((game.elapsed-game.lossCue.at)/.55,0,1);if(age>=1)return;
+    for(const f of game.lossCue.fragments){
+      const p=projected(f.x+(visualReducedMotion?0:f.side*age*.24),f.z),s=25*p.p;
+      ctx.save();ctx.translate(p.x,p.y);ctx.globalAlpha=(1-age)*.72;
+      if(!visualReducedMotion)ctx.rotate(f.side*age*.45);
+      poly([[-s*.35,-s*.08],[-s*.23,-s*.36],[s*.14,-s*.30],[s*.37,-s*.03]],'#855953','#efb396');
+      line(-s*.12,-s*.29,s*.10,-s*.12,'#ffc397',Math.max(1,s*.04));
+      ctx.restore();
+    }
+  }
+  function applyGate(op){const before=game.troops;game.troops=gateOutcome(game.troops,op);noteTroopLoss(before,'gate');game.peak=Math.max(game.peak,game.troops)}
+  function update(dt){if(!game||!(state==='playing'||state==='boss'))return;game.fireTargets=[];game.elapsed+=dt;let movement=0;if(keys.has('a')||keys.has('arrowleft'))movement-=1;if(keys.has('d')||keys.has('arrowright'))movement+=1;if(movement){targetX=clamp(targetX+movement*7.8*dt,-3.23,3.23);}game.x=lerp(game.x,targetX,1-Math.exp(-11*dt));
+    if(state==='playing'){const was=game.world;game.world=Math.min(game.world+game.speed*dt,game.length-14);
+      for(const gate of game.groups){if(!gate.used&&game.world>=gate.z){gate.used=true;const side=game.x<0?'left':'right',chosen=gate[side];const before=game.troops;applyGate(chosen);noteRecruitment(before,'gate');game.gates++;game.gateChosen.push(side);game.score+=Math.max(0,game.troops-before)*13;const missed=gateOutcome(before,gate[side==='left'?'right':'left'])-game.troops;floatText(game.x,gate.z,`${chosen.op}${chosen.n}  → ${game.troops}`,chosen.op==='−'||chosen.op==='÷'?'#ff9d9e':'#dffc92');burst(game.x,gate.z,chosen.op==='−'||chosen.op==='÷'?'#ff888e':'#bdfd9e',19);audio('gate');if(chosen.op==='−'||chosen.op==='÷')say('<b>Matthias:</b> ¡Esa puerta era una trampa, pedazo de alcornoque!',2.7);
+        else if(missed>=10)say(`<b>Matthias:</b> Has dejado ${missed} soldados en la otra puerta. ¿Trabajas para el enemigo?`,3.5,'stern');
+        else if(missed<=-12&&game.gates>1&&t>toastUntil)say('<b>Matthias:</b> Buena elección. Hasta un recluta tiene sus momentos.',3,'pleased');
+        else if(game.gates===1&&t>toastUntil)say('<b>Matthias:</b> Más soldados. Más problemas para el enemigo.',2.6);}}
+      for(const o of game.objects){if(o.used)continue;const dz=o.z-game.world;
+        if(o.type==='hazard'&&dz<=.85){o.used=true;if(Math.abs(o.x-game.x)<1.12){casualty(o.strength,'¡Una trampa! Mirad por dónde pisáis.');blast(o.x,o.z,'#fd9889',15);if(state==='lost')return;}else{game.score+=30}}
+        else if(o.type==='crate'&&dz<=.8){o.used=true;if(Math.abs(o.x-game.x)<1.23){game.attack=+(game.attack+o.bonus).toFixed(2);floatText(o.x,o.z,'ATK +'+o.bonus.toFixed(2),'#ffda83');burst(o.x,o.z,'#ffd080',23);if(t>toastUntil)say('<b>Matthias:</b> Armamento nuevo. Ahora sí que empieza la fiesta.',3);audio('boost')}else{floatText(o.x,o.z,'PERDIDO','#b5ced3')}}
+        else if(o.type==='enemy'){
+          if(o.hp>0&&dz<21&&dz>1&&Math.abs(o.x-game.x)<1.95){o.hp-=dt*game.troops*game.attack*.8;game.shots+=dt*12;game.fireTargets.push({x:o.x,z:o.z,kind:'enemy'});if(Math.random()<dt*13)burst(o.x,o.z,'#ffcb92',3);}
+          if(o.hp<=0){o.used=true;o.destroyedAt=game.elapsed;o.shotTimer=0;o.aimX=null;game.kills++;game.score+=150;floatText(o.x,o.z,'ENEMIGO CAÍDO','#d7fc97');blast(o.x,o.z,'#ffb78b',14);}
+          else if(dz<.9){o.used=true;o.shotTimer=0;o.aimX=null;if(Math.abs(o.x-game.x)<1.55){casualty(Math.ceil(o.strength*(o.hp/o.maxHp)),'¡Nos han pillado sin cobertura!');if(state==='lost')return;}}
+          else if(dz<31&&dz>1){
+            // Sentries lock a ground position, not the player's live location.
+            // Players have 1.0s to move; shooting the sentry interrupts it.
+            if(o.shotTimer>0){
+              o.shotTimer=Math.max(0,o.shotTimer-dt);
+              if(o.shotTimer===0){
+                o.firedAt=game.elapsed;
+                if(Math.abs(game.x-o.aimX)<.88){casualty(Math.max(2,Math.ceil(o.strength*.48)),'¡Nos han fijado la posición! ¡Moveos!',true);if(state==='lost')return;}
+                else{game.score+=35;floatText(game.x,game.world+4,'ESQUIVADO','#b5ffb7');}
+                blast(o.aimX,game.world+4.4,'#ff9c76',12);
+                o.aimX=null;o.reload=2.1;
+              }
+            }else if(o.reload>0){o.reload=Math.max(0,o.reload-dt);}
+            else{
+              o.aimX=game.x;o.shotTimer=1.0;
+              if(game.gates>0&&t>toastUntil)say('<b>Matthias:</b> ¡Tiradores! ¡Apartaos de la marca roja!',2.3,'alert');
+            }
+          }
+        }else if(o.type==='cage'){
+          if(dz<27&&dz>1&&Math.abs(o.x-game.x)<1.9){o.hp-=dt*game.troops*game.attack*.95;game.shots+=dt*10;game.fireTargets.push({x:o.x,z:o.z,kind:'cage'});if(Math.random()<dt*10)burst(o.x,o.z,'#e7fdbc',2)}
+          if(o.hp<=0&&!o.liberated){const before=game.troops;o.used=true;o.liberated=true;o.releasedAt=game.elapsed;game.hero=true;game.heroGuard=true;game.troops=Math.min(MAX_TROOPS,game.troops+o.reinforcements);noteRecruitment(before,'rescue');game.attack=+(game.attack+.25).toFixed(2);game.peak=Math.max(game.peak,game.troops);game.score+=500;floatText(o.x,o.z,'¡HÉROE LIBRE! +'+(game.troops-before),'#eafa8a');burst(o.x,o.z,'#d5ff8e',27);say('<b>Matthias:</b> ¡Héroe rescatado! Interceptará un disparo enemigo. Una sola vez, zopencos.',3.4,'pleased');audio('boost');}
+          else if(dz<.8&&!o.used){o.used=true;say('<b>Matthias:</b> Hemos dejado atrás al prisionero. Brillante.',2.7,'stern');}
+        }
+      }
+      if(was<game.length-14&&game.world>=game.length-14){game.bossPhase=1;game.bossClock=0;game.bossAim=game.x;game.bossBlast=0;game.bossIntroAt=game.elapsed;state='boss';say(`<b>Matthias:</b> ¡Allí está ${game.boss}! ¡Centra la escuadra para disparar y esquiva el rojo!`,4.2,'alert');}
+    }else if(state==='boss'){
+      const aim=bossAimFactor(game.x);
+      game.bossHp-=dt*game.troops*game.attack*.50*aim;
+      game.shots+=dt*15*aim;if(aim>0)game.fireTargets.push({x:0,z:game.length,kind:'boss'});
+      if(aim>.01&&Math.random()<dt*12*aim)burst((Math.random()-.5)*1.5,game.length,'#ffd484',3);
+      if(game.bossHp<=0){game.bossHp=0;game.bossDestroyedAt=t;game.score+=1500+game.n*180;endMenu(true);audio('win');blast(0,game.length,'#ffdd86',70);return}
       game.bossClock+=dt;
       if(game.bossPhase===1&&game.bossClock>=game.bossFire-1.0){game.bossPhase=2;game.bossAim=game.x;game.bossClock=0;}
       else if(game.bossPhase===2&&game.bossClock>=1.0){game.bossPhase=3;game.bossClock=0;game.bossBlast=.5;if(Math.abs(game.x-game.bossAim)<1.25){casualty(3+Math.ceil(game.n*.55),'¡Esquivando bombas con los pies, incompetentes!',true);if(state==='lost')return;}else{game.score+=75;floatText(game.x,game.world+5,'ESQUIVADO','#b5ffb7');if(game.n>=3&&t>toastUntil)say('<b>Matthias:</b> ¡Bien esquivado! Quizá merezcas conservar tus extremidades.',3,'pleased');}blast(game.bossAim,game.world+5,'#ff9c76',18)}
@@ -1006,10 +1228,33 @@ Total output lines: 1827
     ctx.restore();
   }
   function healthBar(x,y,width,height,ratio,color){roundRect(x-width/2,y,width,height,Math.max(1,height/2),'#081c24dc');roundRect(x-width/2+2,y+2,Math.max(0,(width-4)*clamp(ratio,0,1)),Math.max(0,height-4),Math.max(1,height/2),color);}
+  // The animation is derived from the actual combat state, not a second
+  // firing clock. Recoil cannot occur during a cancelled windup.
+  function sentryPose(o,elapsed,reduced=false){
+    if(o.used){
+      if(o.destroyedAt!=null)return {kind:'wreck',age:clamp((elapsed-o.destroyedAt)/.48,0,1),recoil:0,charge:0};
+      return {kind:'spent',age:1,recoil:0,charge:0};
+    }
+    const age=o.firedAt==null?Infinity:Math.max(0,elapsed-o.firedAt);
+    if(age<.24)return {kind:'fire',age:age/.24,recoil:reduced?0:Math.pow(1-age/.24,2),charge:0};
+    if(o.shotTimer>0)return {kind:'aim',age:0,recoil:0,charge:clamp(1-o.shotTimer,0,1)};
+    return {kind:o.reload>0?'reload':'idle',age:0,recoil:0,charge:0};
+  }
   function drawEnemy(o){
     const q=projected(o.x,o.z);if(q.dz< -1||q.dz>130)return;
-    const s=46*q.p;ctx.save();ctx.translate(q.x,q.y);ctx.globalAlpha=o.used?.15:1;
+    const s=46*q.p,pose=sentryPose(o,game.elapsed,visualReducedMotion);ctx.save();ctx.translate(q.x,q.y);
+    ctx.globalAlpha=pose.kind==='spent'?.15:pose.kind==='wreck'?.85:1;
     fieldShadow(s,q);
+    if(pose.kind==='wreck'){
+      const fall=visualReducedMotion?1:Math.min(1,pose.age*1.6);
+      ctx.save();ctx.translate(0,-s*.13);ctx.rotate(-.27*fall);
+      roundRect(-s*.52,-s*.30,s*1.04,s*.37,s*.06,'#394249');
+      poly([[-s*.43,-s*.28],[-s*.23,-s*.68],[s*.27,-s*.60],[s*.44,-s*.22]],'#71464a','#9a7669');
+      roundRect(-s*.13,-s*.65,s*.47,s*.20,s*.07,'#343c42');
+      line(-s*.24,-s*.52,s*.13,-s*.29,'#c7a28c',Math.max(1,s*.026));ctx.restore();
+      if(!visualReducedMotion&&pose.age<1){ctx.globalAlpha=(1-pose.age)*.35;ctx.fillStyle='#ffb284';ctx.beginPath();ctx.ellipse(0,-s*.48,s*(.17+.2*pose.age),s*.13,0,0,Math.PI*2);ctx.fill();}
+      ctx.restore();return;
+    }
     const armor=ctx.createLinearGradient(-s*.4,-s*1.3,s*.4,-s*.3);
     armor.addColorStop(0,'#bb6e6c');armor.addColorStop(.40,'#8e414b');armor.addColorStop(1,'#492d3b');
     for(const side of [-1,1]){
@@ -1022,8 +1267,16 @@ Total output lines: 1827
     roundRect(-s*.29,-s*1.74,s*.58,s*.47,s*.15,'#38434a');
     roundRect(-s*.34,-s*1.62,s*.68,s*.11,s*.045,'#b87770');
     roundRect(-s*.20,-s*1.51,s*.40,s*.10,s*.03,o.shotTimer>0?'#ffbf90':'#b7535e');
+    const lift=pose.kind==='aim'?s*(.12+pose.charge*.08):0, recoil=s*.16*pose.recoil;
+    ctx.save();ctx.translate(-recoil,-lift);
     roundRect(-s*.14,-s*.89,s*.72,s*.17,s*.035,'#202f39');
     roundRect(s*.43,-s*.91,s*.22,s*.21,s*.04,'#5e6a70');
+    if(pose.kind==='aim')roundRect(s*.20,-s*.86,s*.22*pose.charge+.025*s,s*.045,s*.01,'#ffb780');
+    if(pose.kind==='fire'&&pose.age<.55){
+      ctx.globalAlpha=1-pose.age;poly([[s*.64,-s*.81],[s*.86,-s*.99],[s*1.10,-s*.82],[s*.85,-s*.66]],'#ffd184');
+      roundRect(s*.65,-s*.86,s*.20,s*.09,s*.025,'#fff5ce');
+    }
+    ctx.restore();
     if(o.hp/o.maxHp<.5)line(-s*.23,-s*.97,s*.07,-s*.73,'#e2af93',Math.max(1,s*.025));
     healthBar(0,-s*1.93,s*1.3,8*q.p,o.hp/o.maxHp,'#ff8e8b');
     ctx.restore();
@@ -1328,7 +1581,7 @@ Total output lines: 1827
     }
     const sprite=pawnSprite(commander?'commander':escort?'escort':'troop',phase);
     const pulse=commander||escort?null:squadFirePulse(i);
-    const recoil=pulse&&!visualReducedMotion?pulse.strength*s*.045:0;
+    const recoil=pulse&&!visualReducedMotion?pulse.strength*s*.085:0;
     ctx.drawImage(sprite,-64/76*s-recoil,-156/76*s+bob,128/76*s,176/76*s);
     if(pulse){
       const x=s*.65-recoil,y=-s*.63+bob,r=Math.max(2,s*.14*pulse.strength);
@@ -1340,7 +1593,7 @@ Total output lines: 1827
     ctx.restore();
   }
   function drawSquad(){if(!game)return;const count=Math.min(54,game.troops),cols=7;if(state==='boss'&&game.bossPhase===3&&game.bossBlast>0){const aim=projected(game.bossAim,game.world+4);ctx.beginPath();ctx.arc(aim.x,aim.y,70*(game.bossBlast/.5),0,Math.PI*2);ctx.fillStyle='#ffba6270';ctx.fill();}
-    drawRecruitmentCue();drawSquadTracers(count);
+    drawLossCue();drawRecruitmentCue();drawSquadTracers(count);
     // Draw rear ranks first, leader last: keeps the hero readable.
     for(let i=count-1;i>=0;i--){const row=Math.floor(i/cols),col=i%cols,entries=Math.min(cols,count-row*cols),offset=col-(entries-1)/2,x=clamp(game.x+offset*.43,-3.5,3.5),z=game.world+3.8-row*.59;const fresh=game.recruitment&&i>=game.recruitment.from&&i<game.recruitment.to;const age=recruitmentProgress();const entry=fresh&&!visualReducedMotion?(1-age)*(1-age)*1.25:0;drawSoldier(x,z-entry,i)}
     if(game.hero){

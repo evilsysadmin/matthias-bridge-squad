@@ -422,6 +422,45 @@ TEST_HTML = HTML.replace(
         return {parity,fixed,retired,bossParity,bossFixed,cleared,stable,visible:artillery!==absent};
       }finally{setGraphicsMode(previous);mainMenu();}
     };
+    window.__testSquadImpact__ = () => {
+      start(2);game.troops=20;game.heroGuard=true;
+      casualty(3,'',true);
+      const shield=game.troops===20&&!game.lossCue&&!game.troopChange&&!game.heroGuard;
+      casualty(3,'');
+      const loss=game.troops===17&&game.lossCue.lost===3&&game.lossCue.fragments.length===3&&game.lossCue.source==='hit';
+      hudUpdate();const lossHud=ui.count.parentElement.dataset.change==='loss';
+      const draw=()=>{ctx.fillStyle='#10232a';ctx.fillRect(0,0,W,H);drawLossCue();return canvas.toDataURL();};
+      const first=draw();game.elapsed=.6;const expired=first!==draw();
+      game.elapsed=.8;hudUpdate();const resetHud=ui.count.parentElement.dataset.change==='';
+      game.troops=100;casualty(10,'');const capped=game.lossCue.lost===10&&game.lossCue.fragments.length===0;
+      casualty(60,'');const bounded=game.troops===30&&game.lossCue.fragments.length===6;
+      applyGate({op:'÷',n:2});
+      const gate=game.troops===15&&game.lossCue.source==='gate'&&game.lossCue.lost===15;
+      const before=game.troops;applyGate({op:'+',n:20});noteRecruitment(before,'gate');
+      hudUpdate();const gain=game.troops===35&&game.troopChange.amount===20&&ui.count.parentElement.dataset.change==='gain';
+      casualty(5,'');const truncated=game.recruitment.to===30;
+      start(2);hudUpdate();const retry=!game.lossCue&&!game.troopChange&&ui.count.parentElement.dataset.change==='';
+      mainMenu();return {shield,loss,lossHud,expired,resetHud,capped,bounded,gate,gain,truncated,retry};
+    };
+    window.__testSentryAnimation__ = () => {
+      start(2);const o=game.objects.find(o=>o.type==='enemy');
+      game.world=o.z-25;game.x=2.8;targetX=2.8;
+      const idle=sentryPose(o,game.elapsed).kind==='idle';
+      update(.05);const aiming=sentryPose(o,game.elapsed).kind==='aim';
+      const fixed=o.aimX;
+      game.x=fixed<0?2.8:-2.8;targetX=game.x;
+      o.shotTimer=.01;update(.05);
+      const fired=o.firedAt===game.elapsed&&sentryPose(o,game.elapsed).kind==='fire';
+      const reduced=sentryPose(o,game.elapsed,true).recoil===0;
+      const paint=()=>{ctx.fillStyle='#182a30';ctx.fillRect(0,0,W,H);drawEnemy(o);return canvas.toDataURL();};
+      const flash=paint();game.elapsed+=.3;const reload=sentryPose(o,game.elapsed).kind==='reload'&&flash!==paint();
+      o.hp=0;update(.05);const killed=o.used&&o.destroyedAt===game.elapsed&&sentryPose(o,game.elapsed).kind==='wreck';
+      const first=paint();game.elapsed+=.6;const settled=sentryPose(o,game.elapsed).age===1;
+      const wreck=paint();const distinct=visualReducedMotion||first!==wreck;
+      const stable=game.kills===1&&o.shotTimer===0&&o.aimX===null;
+      start(2);const fresh=game.objects.find(o=>o.type==='enemy');const reset=fresh.firedAt===null&&fresh.destroyedAt===null;
+      mainMenu();return {idle,aiming,fired,reduced,reload,killed,settled,distinct,stable,reset};
+    };
     window.__testStart__ = n => start(n);
     window.__testShowResult__ = (n,troops,hero,won=true) => {
       start(n);game.troops=troops;game.hero=hero;endMenu(won);
@@ -567,11 +606,7 @@ with sync_playwright() as p:
         layout = browser.new_page(viewport={'width':width,'height':800}, is_mobile=True, has_touch=True)
         layout_errors=[]
         layout.on('pageerror', lambda e: layout_errors.append(str(e)))
-        # Use the deterministic in-memory game document used by the rest of
-        # the smoke suite, so the mobile layout validates the same startup
-        # path rather than a separately loaded raw document.
-        layout.set_content(TEST_HTML)
-        layout.locator('.hq-mission').wait_for(state='visible')
+        layout.set_content(HTML)
         assert layout.locator('.hq-mission').is_visible()
         assert 'SARGENTO CHATARRA' in layout.locator('.hq-mission').inner_text()
         assert layout.locator('.hq-stat').count() == 3
@@ -603,6 +638,10 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content(TEST_HTML)
         assert page.title() == 'Matthias Bridge Squad — ShadowOps'
+        sentry_animation = page.evaluate('__testSentryAnimation__()')
+        assert all(sentry_animation.values()), sentry_animation
+        impact = page.evaluate('__testSquadImpact__()')
+        assert all(impact.values()), impact
         warnings = page.evaluate('__testWarningLayer__()')
         assert all(warnings.values()), warnings
         quality = page.evaluate('__testAdaptiveQuality__()')
@@ -758,13 +797,15 @@ with sync_playwright() as p:
         assert page.locator('.debrief-intel').is_visible()
         assert page.locator('#starAudit').get_attribute('data-met') == 'true'
         assert 'Estrella de supervivientes: ' in page.locator('#starAudit').inner_text()
-        # R is documented as restart and must also work from the victory report,
-        # where replaying to improve a score is a normal arcade action.
+        # R from victory replays the same operation without erasing progress.
+        before_replay = page.evaluate('__MBS_TEST__.getProgress()')
         page.keyboard.press('r')
         assert page.evaluate('__MBS_TEST__.getState()') == 'playing'
         assert page.evaluate('__MBS_TEST__.getSnapshot().level') == 1
+        assert page.evaluate('__MBS_TEST__.getProgress()') == before_replay
         page.evaluate('__testStep__(45,-1.65,true)')
         assert page.evaluate('__MBS_TEST__.getState()') == 'won'
+        assert page.evaluate('__MBS_TEST__.getProgress().wins') == before_replay['wins'] + 1
         # A near miss needs an actionable delta, not an unexplained 2★.
         page.evaluate('__testShowResult__(1,15,true)')
         assert page.locator('#starAudit').get_attribute('data-met') == 'false'
