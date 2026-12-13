@@ -143,6 +143,34 @@ TEST_HTML = HTML.replace(
       mainMenu();
       return {enemyFire,noAim,cageFire,bossFire,rendered,pause,reset};
     };
+    window.__testApproachFire__ = () => {
+      start(1);
+      const gate=game.groups[0],base=gate.left.n,right=gate.right.n;
+      game.speed=0;game.world=gate.z-15;game.x=-1.72;targetX=game.x;
+      game.troops=30;
+      for(let i=0;i<60;i++)update(.05);
+      const gateCapped=gate.left.n===base+6&&gate.left.recruited===6;
+      const oppositeUntouched=gate.right.n===right;
+      const forecastLive=nextGateForecast().label.includes('+'+(base+6));
+      game.x=1.72;targetX=game.x;
+      for(let i=0;i<60;i++)update(.05);
+      const multiplierUntouched=gate.right.n===right;
+      game.x=-1.72;targetX=game.x;game.speed=10;game.world=gate.z-.01;
+      const troops=game.troops;update(.05);
+      const actualReward=game.troops===troops+base+6;
+      for(const o of [...game.groups,...game.objects])o.used=true;
+      game.world=game.length-60;game.speed=0;game.x=0;targetX=0;
+      const hp=game.bossHp;update(.05);
+      const outOfRange=game.bossHp===hp;
+      game.world=game.length-35;game.x=3;targetX=3;update(.05);
+      const offLane=game.bossHp===hp;
+      game.x=0;targetX=0;update(.05);
+      const earlyFire=game.bossHp<hp&&game.fireTargets.some(o=>o.kind==='boss');
+      for(let i=0;i<1000;i++)update(.05);
+      const floor=game.bossHp===game.bossHP*.55&&state==='playing';
+      start(1);const reset=game.groups[0].left.n===base&&game.bossHp===game.bossHP;
+      mainMenu();return {gateCapped,oppositeUntouched,forecastLive,multiplierUntouched,actualReward,outOfRange,offLane,earlyFire,floor,reset};
+    };
     window.__testRecruitmentArt__ = () => {
       start(1);
       const gate=game.groups[0],cage=game.objects.find(o=>o.type==='cage');
@@ -915,6 +943,8 @@ with sync_playwright() as p:
         assert all(recruitment.values()), recruitment
         fire = page.evaluate('__testLiveFire__()')
         assert all(fire.values()), fire
+        approach_fire=page.evaluate('__testApproachFire__()')
+        assert all(approach_fire.values()), approach_fire
         arrival=page.evaluate('__testBossArrival__()')
         assert all(arrival.values()), arrival
         # Read the initial HUD synchronously before any animation frame can advance it.
