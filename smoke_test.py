@@ -173,6 +173,41 @@ TEST_HTML = HTML.replace(
       start(2);const fresh=game.objects.filter(o=>o.variant==='barrel').every(o=>o.hp===o.maxHp&&!o.destroyed);
       mainMenu();return {offLane,warningVisible,hit,destroyed,safeCross,tooLate,spikesNotShootable,dodge,fresh};
     };
+    window.__testEscortMission__ = () => {
+      const previous=JSON.parse(JSON.stringify(progress));
+      try{
+        start(6);
+        const threats=game.objects.filter(o=>o.convoyThreat);
+        const plan=game.objective==='escort'&&missionIntel(game).escort&&!missionIntel(game).boss&&threats.length===3&&
+          !game.renderOrder.some(o=>o.type==='boss');
+        for(const o of [...game.groups,...game.objects])if(!o.convoyThreat)o.used=true;
+        const first=threats[0];game.speed=0;game.troops=60;game.heroGuard=true;
+        game.world=first.z-20;game.x=-first.x;targetX=game.x;update(.05);
+        const warning=first.shotTimer>0&&sentryDirective().includes('CONVOY EN MIRA');
+        game.x=first.x;targetX=game.x;
+        for(let i=0;i<30;i++)update(.05);
+        const protectedByFire=first.used&&game.convoyHp===100&&game.heroGuard;
+        const second=threats[1];game.world=second.z-20;game.x=-second.x;targetX=game.x;
+        const before=game.troops;
+        for(let i=0;i<40;i++)update(.05);
+        const hit=game.convoyHp===60&&game.troops===before&&game.heroGuard&&game.convoyHits===1;
+        for(let i=0;i<40;i++)update(.05);
+        const once=game.convoyHp===60;
+        for(const o of threats)o.used=true;
+        game.world=game.length-14-.01;game.speed=10;update(.05);
+        const success=state==='won'&&game.bossDestroyedAt===null&&progress.wins===previous.wins+1;
+        start(6);const reset=game.convoyHp===100&&game.convoyHits===0;
+        for(const o of [...game.groups,...game.objects])if(!o.convoyThreat)o.used=true;
+        game.speed=0;game.heroGuard=true;
+        for(const o of game.objects.filter(o=>o.convoyThreat)){
+          game.world=o.z-20;game.x=-o.x;targetX=game.x;
+          for(let i=0;i<40&&state==='playing';i++)update(.05);
+          o.used=true;
+        }
+        const lost=state==='lost'&&game.convoyHp===0&&game.troops>0&&game.heroGuard&&progress.wins===previous.wins+1;
+        return {plan,warning,protectedByFire,hit,once,success,reset,lost};
+      }finally{progress=previous;save(PROGRESS_KEY,progress);selectedStage=1;mainMenu();}
+    };
     window.__testSurvivalMission__ = () => {
       const previous=JSON.parse(JSON.stringify(progress));
       try{
@@ -495,8 +530,8 @@ TEST_HTML = HTML.replace(
         start(i+1);
         const original=[...game.groups,...game.objects].sort((a,b)=>b.z-a.z);
         return game.renderOrder.length===original.length+1&&
-          game.renderOrder[0].type===(i+1===5?'extraction':i+1===10?'defense':'boss')&&
-          game.renderOrder[0].z===(i+1===5?game.length-8:i+1===10?game.length+10:game.length)&&
+          game.renderOrder[0].type===([5,6].includes(i+1)?'extraction':i+1===10?'defense':'boss')&&
+          game.renderOrder[0].z===([5,6].includes(i+1)?game.length-8:i+1===10?game.length+10:game.length)&&
           original.every((o,j)=>game.renderOrder[j+1]===o);
       }).every(Boolean);
       start(2);const list=game.renderOrder;
@@ -852,7 +887,7 @@ TEST_HTML = HTML.replace(
           // the volley resolves. No teleporting or damage bypass.
           const sentry=game.objects.find(o=>o.type==='enemy' &&
              !o.used && o.shotTimer>0 && o.aimX!==null);
-          const objective=game.objects.find(o=>o.demolition&&!o.used&&o.z-game.world>0&&o.z-game.world<=28);
+          const objective=game.objects.find(o=>(o.demolition||o.convoyThreat&&!o.convoyFired)&&!o.used&&o.z-game.world>0&&o.z-game.world<=28);
           targetX=objective?objective.x:sentry?(sentry.aimX>=0?-2.85:2.85):x;
         }else if(state==="boss" && tacticalBoss){
           // Fire down the center unless a red marker locks that lane;
@@ -1090,6 +1125,8 @@ with sync_playwright() as p:
         assert all(fire.values()), fire
         barrel_combat=page.evaluate('__testBarrelCombat__()')
         assert all(barrel_combat.values()), barrel_combat
+        escort=page.evaluate('__testEscortMission__()')
+        assert all(escort.values()), escort
         survival=page.evaluate('__testSurvivalMission__()')
         assert all(survival.values()), survival
         demolition=page.evaluate('__testDemolitionMission__()')
