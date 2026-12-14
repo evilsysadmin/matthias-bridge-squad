@@ -283,6 +283,7 @@
   function bossVolleyDamage(g=game){
     return g.n===12?3+liveBossParts(g).length*3:3+Math.ceil(g.n*.55);
   }
+  function coreAimFactor(g=game){return g.n===12&&Math.abs(g.x)>=1.2?0:bossAimFactor(g.x);}
   function bossAimFactor(x){
     const distance=Math.abs(x);
     return distance<=1.15?1:distance>=2.25?0:(2.25-distance)/1.1;
@@ -343,11 +344,11 @@
     }
     if(state==='playing'&&game.length-game.world<=BOSS_APPROACH_RANGE&&game.length-game.world>14){
       if(game.bossHp<=game.bossHP*.55)return {kind:'fire',label:'BLINDAJE EXTERIOR ROTO'};
-      return bossAimFactor(game.x)>0?{kind:'fire',label:'◉ JEFE A TIRO · FUEGO DE APROXIMACIÓN'}:{kind:'align',label:'↔ CENTRA LA ESCUADRA PARA ATACAR AL JEFE'};
+      return coreAimFactor()>0?{kind:'fire',label:'◉ JEFE A TIRO · FUEGO DE APROXIMACIÓN'}:{kind:'align',label:'↔ CENTRA LA ESCUADRA PARA ATACAR AL JEFE'};
     }
     if(state!=='boss')return null;
     if(game.bossPhase===2)return {kind:'danger',label:'⚠ ARTILLERÍA EN MIRA · MUÉVETE AL LATERAL'};
-    const power=Math.round(bossAimFactor(game.x)*100);
+    const power=Math.round(coreAimFactor()*100);
     if(power===100)return {kind:'fire',label:'◉ EN MIRA · FUEGO 100%'};
     if(power===0)return {kind:'align',label:'↔ FUERA DE ALCANCE · VUELVE AL CENTRO'};
     return {kind:'align',label:`↔ FUEGO ${power}% · ALINEA AL CENTRO`};
@@ -1003,7 +1004,7 @@
       const task=demolitionProgress(game);
       if(task.done!==task.total)return;
     }
-    const distance=game.length-game.world,aim=bossAimFactor(game.x);
+    const distance=game.length-game.world,aim=coreAimFactor();
     if(game.n===12&&liveBossParts().length){
       if(distance<=BOSS_APPROACH_RANGE&&distance>14)shootBossPart(dt,.20);
       return;
@@ -1130,7 +1131,7 @@
     }else if(state==='boss'){
       const armored=game.n===12&&liveBossParts().length>0;
       if(armored)shootBossPart(dt,.60);
-      const aim=armored?0:bossAimFactor(game.x);
+      const aim=armored?0:coreAimFactor();
       game.bossHp-=dt*game.troops*game.attack*.50*aim;
       game.shots+=dt*15*aim;if(aim>0)game.fireTargets.push({x:0,z:game.length,kind:'boss'});
       if(aim>.01&&Math.random()<dt*12*aim)burst((Math.random()-.5)*1.5,game.length,'#ffd484',3);
@@ -1949,7 +1950,7 @@
         }else textDraw('×',px,py-s*.03,Math.max(10,s*.17),'#b2a49d');
       }
     }
-    if(game.bossPhase){textDraw(game.boss,0,-s*2.04,Math.max(9,s*.15),'#ffffff');healthBar(0,-s*1.87,s*2.1,Math.max(8,s*.13),game.bossHp/game.bossHP,'#ff8d80');const armored=game.n===12&&liveBossParts().length>0,lined=armored?!!bossPartTarget():bossAimFactor(game.x)>.65;textDraw(armored?'NÚCLEO PROTEGIDO':lined?'◉ EN MIRA':'↔ ALINEA LA ESCUADRA',0,-s*2.35,Math.max(9,s*.14),lined?'#d7ff9d':'#ffdf9c')}else{textDraw('JEFE FINAL',0,-s*1.85,Math.max(9,s*.14),'#ffd5a9')}
+    if(game.bossPhase){textDraw(game.boss,0,-s*2.04,Math.max(9,s*.15),'#ffffff');healthBar(0,-s*1.87,s*2.1,Math.max(8,s*.13),game.bossHp/game.bossHP,'#ff8d80');const armored=game.n===12&&liveBossParts().length>0,lined=armored?!!bossPartTarget():coreAimFactor()>.65;textDraw(armored?'NÚCLEO PROTEGIDO':lined?'◉ EN MIRA':'↔ ALINEA LA ESCUADRA',0,-s*2.35,Math.max(9,s*.14),lined?'#d7ff9d':'#ffdf9c')}else{textDraw('JEFE FINAL',0,-s*1.85,Math.max(9,s*.14),'#ffd5a9')}
     ctx.restore();}
   // Three visual silhouettes share the same projection and gameplay positions.
   // Cache a small set of painted walk-cycle sprites rather than rebuilding
