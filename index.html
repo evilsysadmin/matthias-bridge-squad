@@ -309,6 +309,10 @@
     if(ui.bossArrivalTag.textContent!==label)ui.bossArrivalTag.textContent=label;
   }
   function bossDirective(){
+    if(state==='playing'&&game.length-game.world<=BOSS_APPROACH_RANGE&&game.length-game.world>14){
+      if(game.bossHp<=game.bossHP*.55)return {kind:'fire',label:'BLINDAJE EXTERIOR ROTO'};
+      return bossAimFactor(game.x)>0?{kind:'fire',label:'◉ JEFE A TIRO · FUEGO DE APROXIMACIÓN'}:{kind:'align',label:'↔ CENTRA LA ESCUADRA PARA ATACAR AL JEFE'};
+    }
     if(state!=='boss')return null;
     if(game.bossPhase===2)return {kind:'danger',label:'⚠ ARTILLERÍA EN MIRA · MUÉVETE AL LATERAL'};
     const power=Math.round(bossAimFactor(game.x)*100);
@@ -852,9 +856,39 @@
       ctx.restore();
     }
   }
+  // A positive additive gate is a recruitable target, not a multiplier exploit.
+  // Only the aligned lane accrues progress; unused fractional progress stays
+  // with that gate. The displayed operation is the very one used on crossing.
+  const RECRUIT_FIRE_CAP=6, RECRUIT_FIRE_RANGE=32, BOSS_APPROACH_RANGE=48;
+  function shootRecruitmentGate(dt){
+    const gate=game.groups.find(candidate=>!candidate.used);
+    if(!gate)return;
+    const distance=gate.z-game.world;
+    if(distance<=2||distance>RECRUIT_FIRE_RANGE||Math.abs(game.x)<.65)return;
+    const side=game.x<0?'left':'right',op=gate[side],x=game.x<0?-1.72:1.72;
+    if(op.op!=='+'||Math.abs(game.x-x)>1.35)return;
+    if((op.recruited||0)>=RECRUIT_FIRE_CAP)return;
+    op.fireProgress=(op.fireProgress||0)+dt*Math.min(4,game.troops*game.attack*.28);
+    game.fireTargets.push({x,z:gate.z,kind:'gate'});
+    while(op.fireProgress>=1&&(op.recruited||0)<RECRUIT_FIRE_CAP){
+      op.fireProgress-=1;op.recruited=(op.recruited||0)+1;op.n++;
+      floatText(x,gate.z,'+1','#bdfd9e');
+    }
+    if(op.recruited>=RECRUIT_FIRE_CAP)op.fireProgress=0;
+  }
+  function shootApproachingBoss(dt){
+    const distance=game.length-game.world,aim=bossAimFactor(game.x);
+    // Keep at least 55% armor for the actual boss encounter.
+    const floor=game.bossHP*.55;
+    if(distance> BOSS_APPROACH_RANGE||distance<=14||aim<=0||game.bossHp<=floor)return;
+    game.bossHp=Math.max(floor,game.bossHp-dt*game.troops*game.attack*.18*aim);
+    game.fireTargets.push({x:0,z:game.length,kind:'boss'});
+    game.shots+=dt*8*aim;
+  }
   function applyGate(op){const before=game.troops;game.troops=gateOutcome(game.troops,op);noteTroopLoss(before,'gate');game.peak=Math.max(game.peak,game.troops)}
   function update(dt){if(!game||!(state==='playing'||state==='boss'))return;game.fireTargets=[];game.elapsed+=dt;let movement=0;if(keys.has('a')||keys.has('arrowleft'))movement-=1;if(keys.has('d')||keys.has('arrowright'))movement+=1;if(movement){targetX=clamp(targetX+movement*7.8*dt,-3.23,3.23);}const previousX=game.x;game.x=lerp(game.x,targetX,1-Math.exp(-11*dt));game.lateralLean=nextLateralLean(game.lateralLean,game.x-previousX,dt);
     if(state==='playing'){const was=game.world;game.world=Math.min(game.world+game.speed*dt,game.length-14);
+      shootRecruitmentGate(dt);shootApproachingBoss(dt);
       for(const gate of game.groups){if(!gate.used&&game.world>=gate.z){gate.used=true;const side=game.x<0?'left':'right',chosen=gate[side];const before=game.troops;applyGate(chosen);noteRecruitment(before,'gate');game.gates++;game.gateChosen.push(side);game.score+=Math.max(0,game.troops-before)*13;const missed=gateOutcome(before,gate[side==='left'?'right':'left'])-game.troops;floatText(game.x,gate.z,`${chosen.op}${chosen.n}  → ${game.troops}`,chosen.op==='−'||chosen.op==='÷'?'#ff9d9e':'#dffc92');burst(game.x,gate.z,chosen.op==='−'||chosen.op==='÷'?'#ff888e':'#bdfd9e',19);audio('gate');if(chosen.op==='−'||chosen.op==='÷')say('<b>Matthias:</b> ¡Esa puerta era una trampa, pedazo de alcornoque!',2.7);
         else if(missed>=10)say(`<b>Matthias:</b> Has dejado ${missed} soldados en la otra puerta. ¿Trabajas para el enemigo?`,3.5,'stern');
         else if(missed<=-12&&game.gates>1&&t>toastUntil)say('<b>Matthias:</b> Buena elección. Hasta un recluta tiene sus momentos.',3,'pleased');
@@ -1259,6 +1293,10 @@
       }
       const font=Math.max(9,Math.min(width*.38,height*(forecast?.36:.52)));
       textDraw(op.op+(op.n||''),c.x,y0+height*(forecast?.32:.50),font,strong,'center',1000);
+      if(!g.used&&op.op==='+'&&dz>2&&dz<=RECRUIT_FIRE_RANGE){
+        const label=(op.recruited||0)>=RECRUIT_FIRE_CAP?'MÁXIMO':'DISPARA +'+(op.recruited||0)+'/'+RECRUIT_FIRE_CAP;
+        textDraw(label,c.x,y0-height*.10,Math.max(9,Math.min(width*.13,height*.13)),'#d7ffb5','center',900);
+      }
       if(forecast){
         textDraw('→ '+result,c.x,y0+height*.66,Math.max(9,Math.min(width*.27,height*.25)),recommended?'#f0ffb3':strong,'center',900);
         if(recommended){
