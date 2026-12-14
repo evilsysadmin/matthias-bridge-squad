@@ -143,6 +143,32 @@ TEST_HTML = HTML.replace(
       mainMenu();
       return {enemyFire,noAim,cageFire,bossFire,rendered,pause,reset};
     };
+    window.__testBarrelCombat__ = () => {
+      start(2);
+      const barrel=game.objects.find(o=>o.type==='hazard');
+      for(const o of [...game.groups,...game.objects])o.used=true;
+      Object.assign(barrel,{used:false,variant:'barrel',hp:12,maxHp:12,destroyed:false});
+      game.speed=0;game.troops=30;game.world=barrel.z-15;
+      game.x=-barrel.x;targetX=game.x;update(.05);
+      const offLane=barrel.hp===12;
+      game.x=barrel.x;targetX=game.x;update(.05);
+      const hit=barrel.hp<12&&game.fireTargets.some(o=>o.kind==='barrel');
+      for(let i=0;i<30;i++)update(.05);
+      const destroyed=barrel.used&&barrel.destroyed&&barrel.hp===0&&game.score===100;
+      const before=game.troops;game.world=barrel.z;update(.05);
+      const safeCross=game.troops===before&&game.score===100;
+      Object.assign(barrel,{used:false,destroyed:false,variant:'barrel',hp:12});
+      game.world=barrel.z-.3;update(.05);
+      const tooLate=barrel.used&&!barrel.destroyed&&game.troops===before-barrel.strength;
+      Object.assign(barrel,{used:false,destroyed:false,variant:'spikes',hp:12});
+      game.world=barrel.z-10;update(.05);
+      const spikesNotShootable=barrel.hp===12&&!game.fireTargets.some(o=>o.kind==='barrel');
+      game.x=-barrel.x;targetX=game.x;game.world=barrel.z-.3;
+      const survivors=game.troops;update(.05);
+      const dodge=barrel.used&&game.troops===survivors&&game.score===130;
+      start(2);const fresh=game.objects.filter(o=>o.variant==='barrel').every(o=>o.hp===o.maxHp&&!o.destroyed);
+      mainMenu();return {offLane,hit,destroyed,safeCross,tooLate,spikesNotShootable,dodge,fresh};
+    };
     window.__testDebtGate__ = () => {
       start(5);
       const gate=game.groups.find(g=>g.left.op==='−'),initial=gate.left.n;
@@ -966,6 +992,8 @@ with sync_playwright() as p:
         assert all(recruitment.values()), recruitment
         fire = page.evaluate('__testLiveFire__()')
         assert all(fire.values()), fire
+        barrel_combat=page.evaluate('__testBarrelCombat__()')
+        assert all(barrel_combat.values()), barrel_combat
         debt_gate=page.evaluate('__testDebtGate__()')
         assert all(debt_gate.values()), debt_gate
         approach_fire=page.evaluate('__testApproachFire__()')
