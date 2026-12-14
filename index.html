@@ -393,9 +393,12 @@
       groups.push({type:'gate',z,left,right,used:false,id:i});
       const hazardZ=z+12+(r()-.5)*3,side=r()>.5?1:-1;
       if(n>=2||i>0){
-        const variant=r()>.4?'barrel':'spikes',hp=18+n*3+i*2;
+        const roll=r(),cluster=n===7&&i===1;
+        const variant=cluster||roll>.4?'barrel':'spikes',hp=18+n*3+i*2;
         objects.push({type:'hazard',z:hazardZ,x:side*1.62,used:false,strength:Math.ceil(3+n*.8+i),variant,
           ...(variant==='barrel'?{hp,maxHp:hp,destroyed:false}:{})});
+        if(cluster)objects.push({type:'hazard',variant:'barrel',z:hazardZ+3.5,x:-side*1.62,
+          hp:22,maxHp:22,used:false,destroyed:false,strength:5});
       }
       if(n>1&&i<count-1){objects.push({type:'enemy',z:z+17,x:-side*1.64,hp:16+n*4+i*8,maxHp:16+n*4+i*8,strength:3+Math.floor(n*.7),used:false,shotTimer:0,aimX:null,reload:0,firedAt:null,destroyedAt:null});}
     }
@@ -514,7 +517,7 @@
     const intel=missionIntel(levelData(n)),items=[];
     const add=(kind,title,hint)=>items.push(`<div class="intel-item" data-kind="${kind}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${intelIcons[kind]}</svg><div><b>${title}</b><small>${hint}</small></div></div>`);
     if(intel.sentries)add('sentry','Tiradores','Esquiva la posición fijada');
-    if(intel.hazards)add('hazard',intel.barrels&&intel.spikes?'Barriles y pinchos':intel.barrels?'Barriles':'Pinchos',intel.barrels?'Destruye barriles o esquiva':'Esquiva los pinchos');
+    if(intel.hazards)add('hazard',intel.barrels&&intel.spikes?'Barriles y pinchos':intel.barrels?'Barriles':'Pinchos',intel.barrels?'Dispara a barriles: pueden encadenar explosiones':'Esquiva los pinchos');
     if(intel.demolitions)add('hazard','Depósitos blindados','Destruye los dos: no se pueden dejar atrás');
     if(intel.waves)add('sentry','Tres oleadas','Resiste en la posición fija; elimina o esquiva tiradores');
     if(intel.escort)add('hazard','Convoy aliado','Elimina los tiradores que apuntan al vehículo');
@@ -1018,16 +1021,44 @@
     game.shots+=dt*8*aim;
   }
   const BARREL_FIRE_RANGE=25, TRAP_WARNING_RANGE=18, HAZARD_HIT_WIDTH=1.12;
+  const BARREL_BLAST_DEPTH=7,BARREL_BLAST_WIDTH=3.5,BARREL_BLAST_DAMAGE=45;
+  function retireEnemy(o){
+    if(o.used)return;
+    o.hp=0;o.used=true;o.destroyedAt=game.elapsed;o.shotTimer=0;o.aimX=null;
+    game.kills++;game.score+=150;
+    floatText(o.x,o.z,'ENEMIGO CAÍDO','#d7fc97');blast(o.x,o.z,'#ffb78b',14);
+  }
+  function detonateBarrel(first){
+    // A finite queue with each barrel marked before spreading damage.
+    // Mission-critical depots, allies, cages, crates and spikes are immune.
+    const queue=[first];
+    for(let i=0;i<queue.length;i++){
+      const o=queue[i];
+      if(o.used||o.destroyed||o.hp>0)continue;
+      o.hp=0;o.used=true;o.destroyed=true;game.score+=o.demolition?250:100;
+      floatText(o.x,o.z,o.demolition?'DEPÓSITO '+demolitionProgress(game).done+'/2':
+        i>0?'REACCIÓN EN CADENA +100':'VÍA LIBRE +100','#d7fc97');
+      blast(o.x,o.z,'#ffc079',22);
+      if(o.demolition)continue;
+      for(const target of game.objects){
+        if(target.used||!waveVisible(target)||target.z<=game.world+.85||
+          Math.abs(target.x-o.x)>BARREL_BLAST_WIDTH||Math.abs(target.z-o.z)>BARREL_BLAST_DEPTH)continue;
+        if(target.type==='enemy'){
+          target.hp=Math.max(0,target.hp-BARREL_BLAST_DAMAGE);
+          if(target.hp===0)retireEnemy(target);
+        }else if(target.type==='hazard'&&target.variant==='barrel'&&!target.demolition&&Number.isFinite(target.hp)){
+          target.hp=Math.max(0,target.hp-BARREL_BLAST_DAMAGE);
+          if(target.hp===0)queue.push(target);
+        }
+      }
+    }
+  }
   function shootBarrel(o,dt,dz){
     if(o.variant!=='barrel'||o.used||!Number.isFinite(o.hp)||o.hp<=0||
       dz<=2||dz>BARREL_FIRE_RANGE||Math.abs(o.x-game.x)>=1.55)return;
     o.hp=Math.max(0,o.hp-dt*game.troops*game.attack*.8);
     game.fireTargets.push({x:o.x,z:o.z,kind:'barrel'});game.shots+=dt*10;
-    if(o.hp===0){
-      o.used=true;o.destroyed=true;game.score+=o.demolition?250:100;
-      floatText(o.x,o.z,o.demolition?'DEPÓSITO '+demolitionProgress(game).done+'/2':'VÍA LIBRE +100','#d7fc97');
-      blast(o.x,o.z,'#ffc079',22);
-    }
+    if(o.hp===0)detonateBarrel(o);
   }
   function hitConvoy(){
     game.convoyHp=Math.max(0,game.convoyHp-40);game.convoyHits++;
@@ -1088,7 +1119,7 @@
         else if(o.type==='crate'){shootArmamentCrate(o,dt,dz);}
         else if(o.type==='enemy'){
           if(o.hp>0&&dz<21&&dz>1&&Math.abs(o.x-game.x)<1.95){o.hp-=dt*game.troops*game.attack*.8;game.shots+=dt*12;game.fireTargets.push({x:o.x,z:o.z,kind:'enemy'});if(Math.random()<dt*13)burst(o.x,o.z,'#ffcb92',3);}
-          if(o.hp<=0){o.used=true;o.destroyedAt=game.elapsed;o.shotTimer=0;o.aimX=null;game.kills++;game.score+=150;floatText(o.x,o.z,'ENEMIGO CAÍDO','#d7fc97');blast(o.x,o.z,'#ffb78b',14);}
+          if(o.hp<=0){retireEnemy(o);}
           else if(dz<.9){o.used=true;o.shotTimer=0;o.aimX=null;if(Math.abs(o.x-game.x)<1.55){casualty(Math.ceil(o.strength*(o.hp/o.maxHp)),'¡Nos han pillado sin cobertura!');if(state==='lost')return;}}
           else if(o.convoyThreat){
             // A fixed aim at the allied vehicle cannot be dodged by the squad.
@@ -1701,7 +1732,7 @@
         const a=projected(o.x-HAZARD_HIT_WIDTH,o.z-1),b=projected(o.x+HAZARD_HIT_WIDTH,o.z-1),
           c=projected(o.x+HAZARD_HIT_WIDTH,o.z+1),d=projected(o.x-HAZARD_HIT_WIDTH,o.z+1),q=projected(o.x,o.z);
         poly([[a.x,a.y],[b.x,b.y],[c.x,c.y],[d.x,d.y]],'#ff785c38','#ffae83');
-        textDraw(o.demolition?'OBJETIVO · DISPARA':o.variant==='barrel'?'DISPARA / ESQUIVA':'⚠ ESQUIVA',q.x,q.y-70*q.p,
+        textDraw(o.demolition?'OBJETIVO · DISPARA':o.variant==='barrel'?'EXPLOSIVO · DISPARA':'⚠ ESQUIVA',q.x,q.y-70*q.p,
           Math.max(10,Math.min(15,18*q.p)),'#ffdfb4');
       }
       for(const o of game.objects){
