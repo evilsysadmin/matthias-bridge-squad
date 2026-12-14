@@ -382,9 +382,10 @@
       }
       if(n>1&&i<count-1){objects.push({type:'enemy',z:z+17,x:-side*1.64,hp:16+n*4+i*8,maxHp:16+n*4+i*8,strength:3+Math.floor(n*.7),used:false,shotTimer:0,aimX:null,reload:0,firedAt:null,destroyedAt:null});}
     }
-    objects.push({type:'crate',z:length*.42,x:n%2?1.62:-1.62,used:false,bonus:0.45+(n>5?0.15:0)});
+    const firstCrateHP=12+n*2;
+    objects.push({type:'crate',z:length*.42,x:n%2?1.62:-1.62,used:false,bonus:0.45+(n>5?0.15:0),hp:firstCrateHP,maxHp:firstCrateHP,opened:false});
     objects.push({type:'cage',z:length*.61,x:n%2?-1.62:1.62,hp:20+n*4,maxHp:20+n*4,used:false,liberated:false,reinforcements:7+n*2});
-    if(n>3){objects.push({type:'crate',z:length*.78,x:n%2?-1.62:1.62,used:false,bonus:0.35});}
+    if(n>3){const hp=20+n*2;objects.push({type:'crate',z:length*.78,x:n%2?-1.62:1.62,used:false,bonus:0.35,hp,maxHp:hp,opened:false});}
     const objective=missionType(n);
     if(objective==='extraction'){
       // Rescue in the middle, followed by a distinct evacuation stretch.
@@ -502,7 +503,7 @@
     if(intel.escort)add('hazard','Convoy aliado','Elimina los tiradores que apuntan al vehículo');
     if(intel.penalties)add('penalty','Puertas de penalización','Pueden reducir tus tropas');
     if(intel.multiply)add('multiply','Multiplicadores','Compara las puertas');
-    if(intel.supplies)add('supplies','Armamento','Aumenta el ataque');
+    if(intel.supplies)add('supplies','Armamento','Dispara a las cajas ATK antes de dejarlas atrás');
     if(intel.rescue)add('rescue','Prisionero','Rescata al héroe');
     return `<details class="mission-intel"><summary>Reconocimiento táctico · ${items.length} indicios</summary><div class="intel-items">${items.join('')}</div><p><b>Objetivo final:</b> ${missionObjective(n)}. ${intel.boss?'Mantén la escuadra centrada para disparar y esquiva la artillería.':intel.waves?'Mantén al menos un soldado hasta el fin de las tres oleadas.':intel.escort?'El vehículo debe llegar con blindaje restante.':'Sin rescate no hay victoria.'}</p></details>`;
   }
@@ -1018,6 +1019,21 @@
     say('<b>Matthias:</b> ¡Oleada '+game.survivalWave+'! ¡No os relajéis, zopencos!',2.5,'alert');
     return false;
   }
+  const CRATE_FIRE_RANGE=28;
+  function shootArmamentCrate(o,dt,dz){
+    if(o.used)return;
+    if(dz<=.8){o.used=true;floatText(o.x,o.z,'ARMAMENTO PERDIDO','#b5ced3');return;}
+    if(dz<=1||dz>CRATE_FIRE_RANGE||Math.abs(o.x-game.x)>=1.55)return;
+    o.hp=Math.max(0,o.hp-dt*game.troops*game.attack*.9);
+    game.fireTargets.push({x:o.x,z:o.z,kind:'crate'});game.shots+=dt*10;
+    if(o.hp===0){
+      o.used=true;o.opened=true;
+      game.attack=+(game.attack+o.bonus).toFixed(2);
+      floatText(o.x,o.z,'ATK +'+o.bonus.toFixed(2),'#ffda83');
+      burst(o.x,o.z,'#ffd080',23);audio('boost');
+      if(t>toastUntil)say('<b>Matthias:</b> Armamento nuevo. Ahora sí que empieza la fiesta.',3);
+    }
+  }
   function applyGate(op){const before=game.troops;game.troops=gateOutcome(game.troops,op);noteTroopLoss(before,'gate');game.peak=Math.max(game.peak,game.troops)}
   function update(dt){if(!game||!(state==='playing'||state==='boss'))return;game.fireTargets=[];game.elapsed+=dt;let movement=0;if(keys.has('a')||keys.has('arrowleft'))movement-=1;if(keys.has('d')||keys.has('arrowright'))movement+=1;if(movement){targetX=clamp(targetX+movement*7.8*dt,-3.23,3.23);}const previousX=game.x;game.x=lerp(game.x,targetX,1-Math.exp(-11*dt));game.lateralLean=nextLateralLean(game.lateralLean,game.x-previousX,dt);
     if(state==='playing'){const was=game.world;game.world=Math.min(game.world+game.speed*dt,game.length-14);
@@ -1034,7 +1050,7 @@
             if(o.demolition){endMenu(false);audio('lose');return;}
             if(Math.abs(o.x-game.x)<HAZARD_HIT_WIDTH){casualty(o.strength,'¡Una trampa! Mirad por dónde pisáis.');blast(o.x,o.z,'#fd9889',15);if(state==='lost')return;}else{game.score+=30}}
         }
-        else if(o.type==='crate'&&dz<=.8){o.used=true;if(Math.abs(o.x-game.x)<1.23){game.attack=+(game.attack+o.bonus).toFixed(2);floatText(o.x,o.z,'ATK +'+o.bonus.toFixed(2),'#ffda83');burst(o.x,o.z,'#ffd080',23);if(t>toastUntil)say('<b>Matthias:</b> Armamento nuevo. Ahora sí que empieza la fiesta.',3);audio('boost')}else{floatText(o.x,o.z,'PERDIDO','#b5ced3')}}
+        else if(o.type==='crate'){shootArmamentCrate(o,dt,dz);}
         else if(o.type==='enemy'){
           if(o.hp>0&&dz<21&&dz>1&&Math.abs(o.x-game.x)<1.95){o.hp-=dt*game.troops*game.attack*.8;game.shots+=dt*12;game.fireTargets.push({x:o.x,z:o.z,kind:'enemy'});if(Math.random()<dt*13)burst(o.x,o.z,'#ffcb92',3);}
           if(o.hp<=0){o.used=true;o.destroyedAt=game.elapsed;o.shotTimer=0;o.aimX=null;game.kills++;game.score+=150;floatText(o.x,o.z,'ENEMIGO CAÍDO','#d7fc97');blast(o.x,o.z,'#ffb78b',14);}
@@ -1536,8 +1552,14 @@
       roundRect(side*s*.46-s*.065,-s*.77,s*.13,s*.67,s*.025,'#464a40');
       roundRect(side*s*.33-s*.055,-s*.79,s*.11,s*.15,s*.02,'#dfcf9e');
     }
-    textDraw('ATK',0,-s*.48,Math.max(7,s*.32),'#f8e6a3');
-    if(!o.used&&q.dz>0&&q.dz<32)textDraw('+'+o.bonus.toFixed(2),0,-s*1.16,Math.max(9,s*.25),'#ffe3a2');
+    textDraw(o.opened?'✓':'ATK',0,-s*.48,Math.max(7,s*.32),'#f8e6a3');
+    if(!o.used&&q.dz>0&&q.dz<32){
+      textDraw('+'+o.bonus.toFixed(2),0,-s*1.16,Math.max(9,s*.25),'#ffe3a2');
+      if(o.maxHp>0&&q.dz<=CRATE_FIRE_RANGE){
+        healthBar(0,-s*1.39,s*1.2,Math.max(4,7*q.p),o.hp/o.maxHp,'#ffb779');
+        textDraw('DISPARA',0,-s*1.58,Math.max(9,s*.18),'#ffe3a2');
+      }
+    }
     ctx.restore();
   }
   function drawCage(o){
