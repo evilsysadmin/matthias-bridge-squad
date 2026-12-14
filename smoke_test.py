@@ -173,6 +173,30 @@ TEST_HTML = HTML.replace(
       start(2);const fresh=game.objects.filter(o=>o.variant==='barrel').every(o=>o.hp===o.maxHp&&!o.destroyed);
       mainMenu();return {offLane,warningVisible,hit,destroyed,safeCross,tooLate,spikesNotShootable,dodge,fresh};
     };
+    window.__testArmamentCrate__ = () => {
+      start(3);
+      const crate=game.objects.find(o=>o.type==='crate');
+      for(const o of [...game.groups,...game.objects])if(o!==crate)o.used=true;
+      game.speed=0;game.troops=30;game.world=crate.z-40;game.x=crate.x;targetX=game.x;
+      const hp=crate.hp,atk=game.attack;
+      update(.05);const far=crate.hp===hp&&game.attack===atk;
+      game.world=crate.z-15;game.x=-crate.x;targetX=game.x;update(.05);
+      const wrongLane=crate.hp===hp&&game.attack===atk;
+      game.x=crate.x;targetX=game.x;update(.05);
+      const hit=crate.hp<hp&&game.attack===atk&&game.fireTargets.some(o=>o.kind==='crate');
+      for(let i=0;i<30;i++)update(.05);
+      const opened=crate.opened&&crate.used&&crate.hp===0&&game.attack===+(atk+crate.bonus).toFixed(2);
+      const earned=game.attack;
+      for(let i=0;i<40;i++)update(.05);
+      game.world=crate.z;update(.05);
+      const once=game.attack===earned;
+      start(3);const fresh=game.objects.find(o=>o.type==='crate');
+      const reset=!fresh.used&&!fresh.opened&&fresh.hp===fresh.maxHp&&game.attack===1;
+      for(const o of [...game.groups,...game.objects])if(o!==fresh)o.used=true;
+      game.speed=0;game.world=fresh.z-.3;game.x=fresh.x;targetX=game.x;update(.05);
+      const missed=fresh.used&&!fresh.opened&&game.attack===1;
+      mainMenu();return {far,wrongLane,hit,opened,once,reset,missed};
+    };
     window.__testEscortMission__ = () => {
       const previous=JSON.parse(JSON.stringify(progress));
       try{
@@ -1125,6 +1149,8 @@ with sync_playwright() as p:
         assert all(fire.values()), fire
         barrel_combat=page.evaluate('__testBarrelCombat__()')
         assert all(barrel_combat.values()), barrel_combat
+        armament=page.evaluate('__testArmamentCrate__()')
+        assert all(armament.values()), armament
         escort=page.evaluate('__testEscortMission__()')
         assert all(escort.values()), escort
         survival=page.evaluate('__testSurvivalMission__()')
