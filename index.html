@@ -338,7 +338,7 @@
       if(i%3===0){left={op:'+',n:9+n*2+i*2};right={op:'×',n:2};}
       else if(i%3===1){left={op:'×',n:2};right={op:'+',n:17+n*2+i*2};}
       else{left={op:'+',n:24+n*2};right={op:'×',n:2};}
-      if(n>=4&&i===count-2){if(n%2){left={op:'−',n:7+n};}else{right={op:'÷',n:2}}}
+      if(n>=4&&i===count-2){if(n%2){left={op:'−',n:5+Math.floor(n/3)};}else{right={op:'÷',n:2}}}
       if(n>=7&&i===1){left={op:'×',n:3};right={op:'+',n:30+n*3};}
       groups.push({type:'gate',z,left,right,used:false,id:i});
       const hazardZ=z+12+(r()-.5)*3,side=r()>.5?1:-1;
@@ -856,18 +856,35 @@
       ctx.restore();
     }
   }
-  // A positive additive gate is a recruitable target, not a multiplier exploit.
+  // Additive and debt gates are recruitable targets, not multiplier exploits.
   // Only the aligned lane accrues progress; unused fractional progress stays
   // with that gate. The displayed operation is the very one used on crossing.
-  const RECRUIT_FIRE_CAP=6, RECRUIT_FIRE_RANGE=32, BOSS_APPROACH_RANGE=48;
+  const RECRUIT_FIRE_CAP=6, RECRUIT_FIRE_RANGE=32, BOSS_APPROACH_RANGE=48, DEBT_REWARD=8;
   function shootRecruitmentGate(dt){
     const gate=game.groups.find(candidate=>!candidate.used);
     if(!gate)return;
     const distance=gate.z-game.world;
     if(distance<=2||distance>RECRUIT_FIRE_RANGE||Math.abs(game.x)<.65)return;
     const side=game.x<0?'left':'right',op=gate[side],x=game.x<0?-1.72:1.72;
-    if(op.op!=='+'||Math.abs(game.x-x)>1.35)return;
-    if((op.recruited||0)>=RECRUIT_FIRE_CAP)return;
+    if(Math.abs(game.x-x)>1.35||op.redeemed)return;
+    if(op.op==='−'&&op.n>0){
+      // A debt gate becomes a fixed bonus exactly once. No overshoot,
+      // and partial progress reduces the actual crossing penalty.
+      op.fireProgress=(op.fireProgress||0)+dt*Math.min(6,game.troops*game.attack*.42);
+      game.fireTargets.push({x,z:gate.z,kind:'gate'});
+      while(op.fireProgress>=1&&op.n>0){
+        op.fireProgress-=1;op.n--;
+        if(op.n===0){
+          op.op='+';op.n=DEBT_REWARD;op.redeemed=true;op.fireProgress=0;
+          floatText(x,gate.z,'¡LIBERADA! +'+DEBT_REWARD,'#bdfd9e');
+          burst(x,gate.z,'#bdfd9e',15);
+          audio('boost');break;
+        }
+        floatText(x,gate.z,'DEUDA −1','#ffda83');
+      }
+      return;
+    }
+    if(op.op!=='+'||(op.recruited||0)>=RECRUIT_FIRE_CAP)return;
     op.fireProgress=(op.fireProgress||0)+dt*Math.min(4,game.troops*game.attack*.28);
     game.fireTargets.push({x,z:gate.z,kind:'gate'});
     while(op.fireProgress>=1&&(op.recruited||0)<RECRUIT_FIRE_CAP){
@@ -1293,9 +1310,10 @@
       }
       const font=Math.max(9,Math.min(width*.38,height*(forecast?.36:.52)));
       textDraw(op.op+(op.n||''),c.x,y0+height*(forecast?.32:.50),font,strong,'center',1000);
-      if(!g.used&&op.op==='+'&&dz>2&&dz<=RECRUIT_FIRE_RANGE){
-        const label=(op.recruited||0)>=RECRUIT_FIRE_CAP?'MÁXIMO':'DISPARA +'+(op.recruited||0)+'/'+RECRUIT_FIRE_CAP;
-        textDraw(label,c.x,y0-height*.10,Math.max(9,Math.min(width*.13,height*.13)),'#d7ffb5','center',900);
+      if(!g.used&&dz>0&&dz<=RECRUIT_FIRE_RANGE&&(op.op==='+'||op.op==='−')){
+        const label=op.redeemed?'LIBERADA':op.op==='−'?'A CERO: +'+DEBT_REWARD:
+          (op.recruited||0)>=RECRUIT_FIRE_CAP?'MÁXIMO':'DISPARA +'+(op.recruited||0)+'/'+RECRUIT_FIRE_CAP;
+        textDraw(label,c.x,y0-height*.10,Math.max(9,Math.min(width*.13,height*.13)),op.op==='−'?'#ffda83':'#d7ffb5','center',900);
       }
       if(forecast){
         textDraw('→ '+result,c.x,y0+height*.66,Math.max(9,Math.min(width*.27,height*.25)),recommended?'#f0ffb3':strong,'center',900);
