@@ -17,7 +17,7 @@ La dirección de producción solicitada es **https://bridgesquad.shadowops.dpdns
 
 ## Contenido
 
-- 12 niveles desbloqueables con nombres y jefes distintos.
+- 12 niveles desbloqueables. La misión 5, «Salvar al héroe», es una operación de rescate y extracción: libera al prisionero y sobrevive hasta el punto de evacuación; no hay jefe final y llegar sin el héroe es derrota. Las demás misiones conservan su enfrentamiento con el jefe.
 - Puertas de suma, multiplicación, sustracción y división.
 - Enemigos, barriles, pinchos, mejoras de ataque, liberación de héroe y jefes que disparan.
 - Hasta tres estrellas por nivel: una por victoria, otra por rescatar al héroe y otra por superar el umbral visible de supervivientes; mejor puntuación visible desde la selección de misión y persistencia local (localStorage).
