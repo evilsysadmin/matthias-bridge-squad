@@ -432,7 +432,9 @@ TEST_HTML = HTML.replace(
         start(i+1);
         const original=[...game.groups,...game.objects].sort((a,b)=>b.z-a.z);
         return game.renderOrder.length===original.length+1&&
-          game.renderOrder[0].type==='boss'&&original.every((o,j)=>game.renderOrder[j+1]===o);
+          game.renderOrder[0].type===(i+1===5?'extraction':'boss')&&
+          game.renderOrder[0].z===(i+1===5?game.length-8:game.length)&&
+          original.every((o,j)=>game.renderOrder[j+1]===o);
       }).every(Boolean);
       start(2);const list=game.renderOrder;
       const gate=game.groups[0];gate.used=true;
