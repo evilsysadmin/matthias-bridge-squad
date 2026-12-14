@@ -151,6 +151,10 @@ TEST_HTML = HTML.replace(
       game.speed=0;game.troops=30;game.world=barrel.z-15;
       game.x=-barrel.x;targetX=game.x;update(.05);
       const offLane=barrel.hp===12;
+      const paintWarning=()=>{ctx.fillStyle='#182a30';ctx.fillRect(0,0,W,H);drawTacticalWarnings();return canvas.toDataURL();};
+      const hazardWarning=paintWarning();
+      barrel.used=true;const clearWarning=paintWarning();barrel.used=false;
+      const warningVisible=hazardWarning!==clearWarning;
       game.x=barrel.x;targetX=game.x;update(.05);
       const hit=barrel.hp<12&&game.fireTargets.some(o=>o.kind==='barrel');
       for(let i=0;i<30;i++)update(.05);
@@ -167,7 +171,7 @@ TEST_HTML = HTML.replace(
       const survivors=game.troops;update(.05);
       const dodge=barrel.used&&game.troops===survivors&&game.score===130;
       start(2);const fresh=game.objects.filter(o=>o.variant==='barrel').every(o=>o.hp===o.maxHp&&!o.destroyed);
-      mainMenu();return {offLane,hit,destroyed,safeCross,tooLate,spikesNotShootable,dodge,fresh};
+      mainMenu();return {offLane,warningVisible,hit,destroyed,safeCross,tooLate,spikesNotShootable,dodge,fresh};
     };
     window.__testDebtGate__ = () => {
       start(5);
@@ -506,6 +510,8 @@ TEST_HTML = HTML.replace(
       };
       try{
         start(2);const enemy=game.objects.find(o=>o.type==='enemy');
+        // Isolate sentry and artillery from the new independent hazard layer.
+        for(const o of game.objects)if(o.type==='hazard')o.used=true;
         game.world=enemy.z-12;enemy.shotTimer=.7;enemy.aimX=-1.65;
         setGraphicsMode('high');const sentry=paint();
         setGraphicsMode('low');const parity=sentry===paint();
