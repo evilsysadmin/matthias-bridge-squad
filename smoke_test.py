@@ -173,6 +173,39 @@ TEST_HTML = HTML.replace(
       start(2);const fresh=game.objects.filter(o=>o.variant==='barrel').every(o=>o.hp===o.maxHp&&!o.destroyed);
       mainMenu();return {offLane,warningVisible,hit,destroyed,safeCross,tooLate,spikesNotShootable,dodge,fresh};
     };
+    window.__testSurvivalMission__ = () => {
+      const previous=JSON.parse(JSON.stringify(progress));
+      try{
+        start(10);
+        const plan=game.objective==='survival'&&!missionIntel(game).boss&&missionIntel(game).waves===3&&
+          game.renderOrder.some(o=>o.type==='defense')&&!game.renderOrder.some(o=>o.type==='boss');
+        const waves=game.objects.filter(o=>o.wave);
+        const dormant=waves.every(o=>!waveVisible(o));
+        for(const o of [...game.groups,...game.objects])if(!o.wave)o.used=true;
+        game.world=game.length-14-.01;game.speed=10;game.troops=100;
+        update(.05);
+        const entered=state==='playing'&&game.survivalActive&&game.survivalWave===1&&waves.filter(waveVisible).length===1;
+        const world=game.world,first=waves[0],hp=first.hp;game.x=first.x;targetX=first.x;
+        update(.05);
+        const shot=first.hp<hp&&game.fireTargets.some(o=>o.kind==='enemy');
+        const timer=game.survivalClock;state='paused';update(1);
+        const paused=game.survivalClock===timer;state='playing';
+        for(let i=0;i<80;i++)update(.05);
+        const second=game.survivalWave===2&&game.survivalCleared===1&&game.world===world&&waves.filter(waveVisible).length===1;
+        for(let i=0;i<80;i++)update(.05);
+        const third=game.survivalWave===3&&game.survivalCleared===2&&waves.filter(waveVisible).length===2;
+        for(let i=0;i<80;i++)update(.05);
+        const success=state==='won'&&game.survivalCleared===3&&game.bossDestroyedAt===null&&
+          progress.wins===previous.wins+1;
+        start(10);const reset=!game.survivalActive&&game.survivalWave===0&&game.survivalCleared===0;
+        for(const o of [...game.groups,...game.objects])if(!o.wave)o.used=true;
+        game.world=game.length-14-.01;game.speed=10;game.troops=1;game.x=3;targetX=3;
+        update(.05);
+        for(let i=0;i<40&&state==='playing';i++)update(.05);
+        const lost=state==='lost'&&game.survivalCleared===0&&progress.wins===previous.wins+1;
+        return {plan,dormant,entered,shot,paused,second,third,success,reset,lost};
+      }finally{progress=previous;save(PROGRESS_KEY,progress);selectedStage=1;mainMenu();}
+    };
     window.__testDemolitionMission__ = () => {
       const previous=JSON.parse(JSON.stringify(progress));
       try{
@@ -462,8 +495,8 @@ TEST_HTML = HTML.replace(
         start(i+1);
         const original=[...game.groups,...game.objects].sort((a,b)=>b.z-a.z);
         return game.renderOrder.length===original.length+1&&
-          game.renderOrder[0].type===(i+1===5?'extraction':'boss')&&
-          game.renderOrder[0].z===(i+1===5?game.length-8:game.length)&&
+          game.renderOrder[0].type===(i+1===5?'extraction':i+1===10?'defense':'boss')&&
+          game.renderOrder[0].z===(i+1===5?game.length-8:i+1===10?game.length+10:game.length)&&
           original.every((o,j)=>game.renderOrder[j+1]===o);
       }).every(Boolean);
       start(2);const list=game.renderOrder;
@@ -1057,6 +1090,8 @@ with sync_playwright() as p:
         assert all(fire.values()), fire
         barrel_combat=page.evaluate('__testBarrelCombat__()')
         assert all(barrel_combat.values()), barrel_combat
+        survival=page.evaluate('__testSurvivalMission__()')
+        assert all(survival.values()), survival
         demolition=page.evaluate('__testDemolitionMission__()')
         assert all(demolition.values()), demolition
         extraction=page.evaluate('__testExtractionMission__()')
