@@ -275,6 +275,14 @@
   // Boss armor is vulnerable in the central firing lane. Outside it the
   // squad's auto-fire has no line of sight: positioning now matters as much
   // as dodging the telegraphed artillery.
+  function makeBossParts(n){
+    return n===12?[-1,1].map(side=>({side,x:side*2.15,hp:105,maxHp:105})): [];
+  }
+  function liveBossParts(g=game){return g.bossParts.filter(p=>p.hp>0);}
+  function bossPartTarget(g=game){return liveBossParts(g).find(p=>Math.abs(p.x-g.x)<.95);}
+  function bossVolleyDamage(g=game){
+    return g.n===12?3+liveBossParts(g).length*3:3+Math.ceil(g.n*.55);
+  }
   function bossAimFactor(x){
     const distance=Math.abs(x);
     return distance<=1.15?1:distance>=2.25?0:(2.25-distance)/1.1;
@@ -325,6 +333,14 @@
       }
       if(game.length-game.world>BOSS_APPROACH_RANGE)return {kind:'fire',label:'✓ DEPÓSITOS 2/2 · AVANZA HACIA EL JEFE'};
     }
+    if(game.n===12&&((state==='playing'&&game.length-game.world<=BOSS_APPROACH_RANGE&&game.length-game.world>14)||state==='boss')){
+      if(state==='boss'&&game.bossPhase===2)return {kind:'danger',label:'⚠ ARTILLERÍA EN MIRA · ESQUIVA EL IMPACTO'};
+      const parts=liveBossParts();
+      if(parts.length){
+        const target=bossPartTarget()||parts[0];
+        return {kind:bossPartTarget()?'fire':'align',label:'TORRETAS '+(2-parts.length)+'/2 · '+(target.side<0?'IZQUIERDA':'DERECHA')+' · '+Math.ceil(target.hp)+' HP'};
+      }
+    }
     if(state==='playing'&&game.length-game.world<=BOSS_APPROACH_RANGE&&game.length-game.world>14){
       if(game.bossHp<=game.bossHP*.55)return {kind:'fire',label:'BLINDAJE EXTERIOR ROTO'};
       return bossAimFactor(game.x)>0?{kind:'fire',label:'◉ JEFE A TIRO · FUEGO DE APROXIMACIÓN'}:{kind:'align',label:'↔ CENTRA LA ESCUADRA PARA ATACAR AL JEFE'};
@@ -355,7 +371,7 @@
       type==='escort'?'Protege el convoy aliado hasta la salida':
       type==='survival'?'Resiste tres oleadas en la posición defensiva':
       type==='demolition'?'Destruye los dos depósitos blindados y derriba a '+bossNames[n-1]:
-      'Derriba a '+bossNames[n-1];
+      n===12?'Destruye las dos torretas y después el núcleo del Gran Cabronazo':'Derriba a '+bossNames[n-1];
   }
   function demolitionProgress(data){
     const targets=data.objects.filter(o=>o.demolition);
@@ -421,7 +437,7 @@
     }
     return {n,objective,name:stageNames[n-1],boss:bossNames[n-1],length,bossHP:140+n*75+(n>=8?100:0),bossFire:2.7-n*.055,start:7+(n>=6?2:0),speed:10.5+(n>6?1.1:0),theme:stageThemes[n-1],groups,objects:objects.sort((a,b)=>a.z-b.z)};
   }
-  function makeGame(n){const data=levelData(n);return {...data,renderOrder:[...data.groups,...data.objects,{type:['extraction','escort'].includes(data.objective)?'extraction':data.objective==='survival'?'defense':'boss',z:['extraction','escort'].includes(data.objective)?data.length-8:data.objective==='survival'?data.length+10:data.length}].sort((a,b)=>b.z-a.z),world:0,x:-1.65,tx:-1.65,lateralLean:0,troops:data.start,attack:1,hero:false,heroGuard:false,heroBlocks:0,bossHp:data.bossHP,bossClock:0,bossPhase:0,bossAim:0,bossBlast:0,bossIntroAt:null,bossDestroyedAt:null,bossPreviewDone:false,survivalActive:false,survivalWave:0,survivalClock:0,survivalCleared:0,convoyHp:100,convoyHits:0,fireTargets:[],nextFireSoundAt:0,recruitment:null,lossCue:null,troopChange:null,deployment:false,score:0,kills:0,gates:0,elapsed:0,peak:data.start,shots:0,stageClear:false,message:'',gateChosen:[]};}
+  function makeGame(n){const data=levelData(n);return {...data,renderOrder:[...data.groups,...data.objects,{type:['extraction','escort'].includes(data.objective)?'extraction':data.objective==='survival'?'defense':'boss',z:['extraction','escort'].includes(data.objective)?data.length-8:data.objective==='survival'?data.length+10:data.length}].sort((a,b)=>b.z-a.z),world:0,x:-1.65,tx:-1.65,lateralLean:0,troops:data.start,attack:1,hero:false,heroGuard:false,heroBlocks:0,bossHp:data.bossHP,bossParts:makeBossParts(n),bossClock:0,bossPhase:0,bossAim:0,bossBlast:0,bossIntroAt:null,bossDestroyedAt:null,bossPreviewDone:false,survivalActive:false,survivalWave:0,survivalClock:0,survivalCleared:0,convoyHp:100,convoyHits:0,fireTargets:[],nextFireSoundAt:0,recruitment:null,lossCue:null,troopChange:null,deployment:false,score:0,kills:0,gates:0,elapsed:0,peak:data.start,shots:0,stageClear:false,message:'',gateChosen:[]};}
   function survivorStarTarget(n){return Math.min(40,16+n*2);}
   function resize(){W=innerWidth;H=innerHeight;DPR=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);}
   addEventListener('resize',resize);resize();
@@ -500,11 +516,12 @@
     if(intel.demolitions)add('hazard','Depósitos blindados','Destruye los dos: no se pueden dejar atrás');
     if(intel.waves)add('sentry','Tres oleadas','Resiste en la posición fija; elimina o esquiva tiradores');
     if(intel.escort)add('hazard','Convoy aliado','Elimina los tiradores que apuntan al vehículo');
+    if(n===12)add('sentry','Dos torretas','Destruye ambas desde los laterales y ataca después el núcleo');
     if(intel.penalties)add('penalty','Puertas de penalización','Pueden reducir tus tropas');
     if(intel.multiply)add('multiply','Multiplicadores','Compara las puertas');
     if(intel.supplies)add('supplies','Armamento','Aumenta el ataque');
     if(intel.rescue)add('rescue','Prisionero','Rescata al héroe');
-    return `<details class="mission-intel"><summary>Reconocimiento táctico · ${items.length} indicios</summary><div class="intel-items">${items.join('')}</div><p><b>Objetivo final:</b> ${missionObjective(n)}. ${intel.boss?'Mantén la escuadra centrada para disparar y esquiva la artillería.':intel.waves?'Mantén al menos un soldado hasta el fin de las tres oleadas.':intel.escort?'El vehículo debe llegar con blindaje restante.':'Sin rescate no hay victoria.'}</p></details>`;
+    return `<details class="mission-intel"><summary>Reconocimiento táctico · ${items.length} indicios</summary><div class="intel-items">${items.join('')}</div><p><b>Objetivo final:</b> ${missionObjective(n)}. ${intel.boss?(n===12?'Dispara a las torretas laterales antes de atacar el centro. Esquiva la artillería.':'Mantén la escuadra centrada para disparar y esquiva la artillería.'):intel.waves?'Mantén al menos un soldado hasta el fin de las tres oleadas.':intel.escort?'El vehículo debe llegar con blindaje restante.':'Sin rescate no hay victoria.'}</p></details>`;
   }
   function campaignSummary(){
     return {cleared:progress.stars.filter(s=>s>0).length,
@@ -967,6 +984,19 @@
     }
     if(op.recruited>=RECRUIT_FIRE_CAP)op.fireProgress=0;
   }
+  function shootBossPart(dt,rate){
+    const part=bossPartTarget();
+    if(!part)return;
+    part.hp=Math.max(0,part.hp-dt*game.troops*game.attack*rate);
+    game.fireTargets.push({x:part.x,z:game.length,kind:'boss',part:part.side});
+    game.shots+=dt*12;
+    if(part.hp===0){
+      game.score+=300;
+      floatText(part.x,game.length,'TORRETA DESTRUIDA','#d7fc97');
+      blast(part.x,game.length,'#ffc079',28);
+      if(!liveBossParts().length)say('<b>Matthias:</b> ¡Núcleo expuesto! ¡Ahora al centro, zopencos!',3.2,'pleased');
+    }
+  }
   function shootApproachingBoss(dt){
     if(['extraction','survival','escort'].includes(game.objective))return;
     if(game.objective==='demolition'){
@@ -974,6 +1004,10 @@
       if(task.done!==task.total)return;
     }
     const distance=game.length-game.world,aim=bossAimFactor(game.x);
+    if(game.n===12&&liveBossParts().length){
+      if(distance<=BOSS_APPROACH_RANGE&&distance>14)shootBossPart(dt,.20);
+      return;
+    }
     // Keep at least 55% armor for the actual boss encounter.
     const floor=game.bossHP*.55;
     if(distance> BOSS_APPROACH_RANGE||distance<=14||aim<=0||game.bossHp<=floor)return;
@@ -1094,14 +1128,16 @@
         }
         game.bossPhase=1;game.bossClock=0;game.bossAim=game.x;game.bossBlast=0;game.bossIntroAt=game.elapsed;state='boss';say(`<b>Matthias:</b> ¡Allí está ${game.boss}! ¡Centra la escuadra para disparar y esquiva el rojo!`,4.2,'alert');}
     }else if(state==='boss'){
-      const aim=bossAimFactor(game.x);
+      const armored=game.n===12&&liveBossParts().length>0;
+      if(armored)shootBossPart(dt,.60);
+      const aim=armored?0:bossAimFactor(game.x);
       game.bossHp-=dt*game.troops*game.attack*.50*aim;
       game.shots+=dt*15*aim;if(aim>0)game.fireTargets.push({x:0,z:game.length,kind:'boss'});
       if(aim>.01&&Math.random()<dt*12*aim)burst((Math.random()-.5)*1.5,game.length,'#ffd484',3);
       if(game.bossHp<=0){game.bossHp=0;game.bossDestroyedAt=t;game.score+=1500+game.n*180;endMenu(true);audio('win');blast(0,game.length,'#ffdd86',70);return}
       game.bossClock+=dt;
-      if(game.bossPhase===1&&game.bossClock>=game.bossFire-1.0){game.bossPhase=2;game.bossAim=game.x;game.bossClock=0;}
-      else if(game.bossPhase===2&&game.bossClock>=1.0){game.bossPhase=3;game.bossClock=0;game.bossBlast=.5;if(Math.abs(game.x-game.bossAim)<1.25){casualty(3+Math.ceil(game.n*.55),'¡Esquivando bombas con los pies, incompetentes!',true);if(state==='lost')return;}else{game.score+=75;floatText(game.x,game.world+5,'ESQUIVADO','#b5ffb7');if(game.n>=3&&t>toastUntil)say('<b>Matthias:</b> ¡Bien esquivado! Quizá merezcas conservar tus extremidades.',3,'pleased');}blast(game.bossAim,game.world+5,'#ff9c76',18)}
+      if(game.bossPhase===1&&game.bossClock>=game.bossFire-1.0+(game.n===12?(2-liveBossParts().length)*.30:0)){game.bossPhase=2;game.bossAim=game.x;game.bossClock=0;}
+      else if(game.bossPhase===2&&game.bossClock>=1.0){game.bossPhase=3;game.bossClock=0;game.bossBlast=.5;if(Math.abs(game.x-game.bossAim)<1.25){casualty(bossVolleyDamage(),'¡Esquivando bombas con los pies, incompetentes!',true);if(state==='lost')return;}else{game.score+=75;floatText(game.x,game.world+5,'ESQUIVADO','#b5ffb7');if(game.n>=3&&t>toastUntil)say('<b>Matthias:</b> ¡Bien esquivado! Quizá merezcas conservar tus extremidades.',3,'pleased');}blast(game.bossAim,game.world+5,'#ff9c76',18)}
       else if(game.bossPhase===3&&game.bossClock>=.47){game.bossPhase=1;game.bossClock=0;}
     }
     game.peak=Math.max(game.peak,game.troops);const cue=combatSoundCue();if(cue)audio(cue);hudUpdate();
@@ -1693,6 +1729,7 @@
     if(pose.kind==='idle')return;
     const {coat}=bossAppearance(n);
     for(const [x,y] of bossWeaponPorts(n)){
+      if(n===12&&game?.n===12&&game.bossParts.some(p=>p.side===Math.sign(x)&&p.hp===0))continue;
       ctx.save();ctx.translate(s*x,s*y);
       if(pose.kind==='charge'){
         const r=s*(.075+.065*pose.charge);
@@ -1901,7 +1938,18 @@
     paintBoss(s,wobble,game.n,game.bossPhase===2,pose);
     paintBossDamage(s,game.n,game.bossHp/game.bossHP,game.elapsed);
     paintBossArtillery(s,game.n,pose);
-    if(game.bossPhase){textDraw(game.boss,0,-s*2.04,Math.max(9,s*.15),'#ffffff');healthBar(0,-s*1.87,s*2.1,Math.max(8,s*.13),game.bossHp/game.bossHP,'#ff8d80');const lined=bossAimFactor(game.x)>.65;textDraw(lined?'◉ EN MIRA':'↔ ALINEA LA ESCUADRA',0,-s*2.35,Math.max(9,s*.14),lined?'#d7ff9d':'#ffdf9c')}else{textDraw('JEFE FINAL',0,-s*1.85,Math.max(9,s*.14),'#ffd5a9')}
+    if(game.n===12){
+      const scale=Math.min(W*.115,H*.145)*q.p;
+      for(const part of game.bossParts){
+        const px=part.x*scale,py=-s*1.38;
+        roundRect(px-s*.17,py-s*.16,s*.34,s*.26,s*.04,part.hp>0?'#384f58':'#242b32');
+        if(part.hp>0){
+          healthBar(px,py-s*.20,s*.48,Math.max(4,s*.055),part.hp/part.maxHp,'#ffb779');
+          textDraw(part.side<0?'IZQ':'DER',px,py-s*.32,Math.max(9,s*.10),'#ffe3a2');
+        }else textDraw('×',px,py-s*.03,Math.max(10,s*.17),'#b2a49d');
+      }
+    }
+    if(game.bossPhase){textDraw(game.boss,0,-s*2.04,Math.max(9,s*.15),'#ffffff');healthBar(0,-s*1.87,s*2.1,Math.max(8,s*.13),game.bossHp/game.bossHP,'#ff8d80');const armored=game.n===12&&liveBossParts().length>0,lined=armored?!!bossPartTarget():bossAimFactor(game.x)>.65;textDraw(armored?'NÚCLEO PROTEGIDO':lined?'◉ EN MIRA':'↔ ALINEA LA ESCUADRA',0,-s*2.35,Math.max(9,s*.14),lined?'#d7ff9d':'#ffdf9c')}else{textDraw('JEFE FINAL',0,-s*1.85,Math.max(9,s*.14),'#ffd5a9')}
     ctx.restore();}
   // Three visual silhouettes share the same projection and gameplay positions.
   // Cache a small set of painted walk-cycle sprites rather than rebuilding
