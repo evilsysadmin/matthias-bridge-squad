@@ -173,6 +173,36 @@ TEST_HTML = HTML.replace(
       start(2);const fresh=game.objects.filter(o=>o.variant==='barrel').every(o=>o.hp===o.maxHp&&!o.destroyed);
       mainMenu();return {offLane,warningVisible,hit,destroyed,safeCross,tooLate,spikesNotShootable,dodge,fresh};
     };
+    window.__testFinalBossParts__ = () => {
+      const previous=JSON.parse(JSON.stringify(progress));
+      try{
+        start(12);
+        const parts=game.bossParts;
+        const setup=parts.length===2&&parts.every(p=>p.hp===105)&&bossVolleyDamage()===9;
+        for(const o of [...game.groups,...game.objects])o.used=true;
+        game.speed=0;game.troops=100;game.world=game.length-32;game.x=0;targetX=0;
+        const hull=game.bossHp;update(.05);
+        const shieldedApproach=game.bossHp===hull&&game.fireTargets.length===0;
+        game.x=parts[0].x;targetX=game.x;update(.05);
+        const earlyPart=parts[0].hp<105&&parts[1].hp===105&&game.bossHp===hull;
+        state='boss';game.world=game.length-14;game.bossPhase=1;
+        game.x=0;targetX=0;update(.05);
+        const shieldedFinal=game.bossHp===hull;
+        game.x=parts[0].x;targetX=game.x;
+        for(let i=0;i<40;i++)update(.05);
+        const one=parts[0].hp===0&&parts[1].hp===105&&bossVolleyDamage()===6&&game.bossHp===hull;
+        game.x=parts[1].x;targetX=game.x;
+        for(let i=0;i<50;i++)update(.05);
+        const both=liveBossParts().length===0&&bossVolleyDamage()===3&&game.bossHp===hull;
+        const score=game.score;game.x=0;targetX=0;update(.05);
+        const core=game.bossHp<hull&&game.score===score;
+        game.bossHp=.01;update(.05);
+        const win=state==='won'&&progress.wins===previous.wins+1;
+        start(12);const reset=game.bossParts.every(p=>p.hp===105);
+        start(1);const ordinary=game.bossParts.length===0&&bossVolleyDamage()===4;
+        return {setup,shieldedApproach,earlyPart,shieldedFinal,one,both,core,win,reset,ordinary};
+      }finally{progress=previous;save(PROGRESS_KEY,progress);selectedStage=1;mainMenu();}
+    };
     window.__testEscortMission__ = () => {
       const previous=JSON.parse(JSON.stringify(progress));
       try{
@@ -893,7 +923,7 @@ TEST_HTML = HTML.replace(
           // Fire down the center unless a red marker locks that lane;
           // then move across the telegraphed artillery footprint.
           const desired=game.bossPhase===2
-            ? (game.bossAim>=0?-2.85:2.85) : 0;
+            ? (game.bossAim>=0?-2.85:2.85) : (liveBossParts()[0]?.x??0);
           targetX=desired;
           game.x=desired;
         }
@@ -1125,6 +1155,8 @@ with sync_playwright() as p:
         assert all(fire.values()), fire
         barrel_combat=page.evaluate('__testBarrelCombat__()')
         assert all(barrel_combat.values()), barrel_combat
+        final_boss=page.evaluate('__testFinalBossParts__()')
+        assert all(final_boss.values()), final_boss
         escort=page.evaluate('__testEscortMission__()')
         assert all(escort.values()), escort
         survival=page.evaluate('__testSurvivalMission__()')
