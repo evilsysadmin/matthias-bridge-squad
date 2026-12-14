@@ -173,6 +173,36 @@ TEST_HTML = HTML.replace(
       start(2);const fresh=game.objects.filter(o=>o.variant==='barrel').every(o=>o.hp===o.maxHp&&!o.destroyed);
       mainMenu();return {offLane,warningVisible,hit,destroyed,safeCross,tooLate,spikesNotShootable,dodge,fresh};
     };
+    window.__testDemolitionMission__ = () => {
+      const previous=JSON.parse(JSON.stringify(progress));
+      try{
+        start(8);
+        const targets=game.objects.filter(o=>o.demolition);
+        const plan=game.objective==='demolition'&&targets.length===2&&targets[0].x<0&&targets[1].x>0&&missionIntel(game).demolitions===2;
+        for(const o of [...game.groups,...game.objects])if(!o.demolition)o.used=true;
+        const [first,second]=targets;
+        game.speed=0;game.world=first.z-10;game.troops=60;
+        game.x=-first.x;targetX=game.x;update(.05);
+        const offLane=first.hp===first.maxHp&&demolitionProgress(game).done===0;
+        game.x=first.x;targetX=game.x;
+        for(let i=0;i<30;i++)update(.05);
+        const firstHit=first.destroyed&&demolitionProgress(game).done===1&&bossDirective().label.includes('DERECHA');
+        game.world=second.z-.3;game.x=-second.x;targetX=game.x;update(.05);
+        const missed=state==='lost'&&game.troops>0&&progress.wins===previous.wins&&demolitionProgress(game).missed;
+        start(8);const fresh=game.objects.filter(o=>o.demolition);
+        const reset=fresh.every(o=>!o.used&&!o.destroyed&&o.hp===o.maxHp);
+        for(const o of [...game.groups,...game.objects])if(!o.demolition)o.used=true;
+        game.speed=0;game.troops=60;
+        for(const o of fresh){
+          game.world=o.z-10;game.x=o.x;targetX=o.x;
+          for(let i=0;i<30;i++)update(.05);
+        }
+        const complete=demolitionProgress(game).done===2&&game.score===500;
+        game.world=game.length-14-.01;game.speed=10;update(.05);
+        const boss=state==='boss'&&game.bossHp>0;
+        return {plan,offLane,firstHit,missed,reset,complete,boss};
+      }finally{progress=previous;save(PROGRESS_KEY,progress);selectedStage=1;mainMenu();}
+    };
     window.__testExtractionMission__ = () => {
       const previous=JSON.parse(JSON.stringify(progress));
       try{
@@ -789,7 +819,8 @@ TEST_HTML = HTML.replace(
           // the volley resolves. No teleporting or damage bypass.
           const sentry=game.objects.find(o=>o.type==='enemy' &&
              !o.used && o.shotTimer>0 && o.aimX!==null);
-          targetX=sentry?(sentry.aimX>=0?-2.85:2.85):x;
+          const objective=game.objects.find(o=>o.demolition&&!o.used&&o.z-game.world>0&&o.z-game.world<=28);
+          targetX=objective?objective.x:sentry?(sentry.aimX>=0?-2.85:2.85):x;
         }else if(state==="boss" && tacticalBoss){
           // Fire down the center unless a red marker locks that lane;
           // then move across the telegraphed artillery footprint.
@@ -1026,6 +1057,8 @@ with sync_playwright() as p:
         assert all(fire.values()), fire
         barrel_combat=page.evaluate('__testBarrelCombat__()')
         assert all(barrel_combat.values()), barrel_combat
+        demolition=page.evaluate('__testDemolitionMission__()')
+        assert all(demolition.values()), demolition
         extraction=page.evaluate('__testExtractionMission__()')
         assert all(extraction.values()), extraction
         debt_gate=page.evaluate('__testDebtGate__()')
