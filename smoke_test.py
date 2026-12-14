@@ -173,6 +173,30 @@ TEST_HTML = HTML.replace(
       start(2);const fresh=game.objects.filter(o=>o.variant==='barrel').every(o=>o.hp===o.maxHp&&!o.destroyed);
       mainMenu();return {offLane,warningVisible,hit,destroyed,safeCross,tooLate,spikesNotShootable,dodge,fresh};
     };
+    window.__testExtractionMission__ = () => {
+      const previous=JSON.parse(JSON.stringify(progress));
+      try{
+        start(5);
+        const plan=game.objective==='extraction'&&!missionIntel(game).boss&&
+          game.renderOrder.some(o=>o.type==='extraction')&&!game.renderOrder.some(o=>o.type==='boss');
+        const directive=bossDirective().label.includes('LIBERA AL HÉROE');
+        for(const o of [...game.groups,...game.objects])o.used=true;
+        game.world=game.length-30;game.speed=0;game.x=0;targetX=0;
+        const hp=game.bossHp;update(.05);
+        const noPhantomBoss=game.bossHp===hp&&!game.fireTargets.some(o=>o.kind==='boss');
+        game.world=game.length-14-.01;game.speed=10;update(.05);
+        const fail=state==='lost'&&game.troops>0&&progress.wins===previous.wins;
+        start(5);
+        for(const o of [...game.groups,...game.objects])o.used=true;
+        game.hero=true;game.heroGuard=false;
+        const evacuation=bossDirective().label.includes('EXTRACCIÓN');
+        game.world=game.length-14-.01;game.speed=10;update(.05);
+        const success=state==='won'&&game.bossDestroyedAt===null&&
+          progress.wins===previous.wins+1&&missionDebrief(true).awards[0].detail==='Héroe evacuado';
+        start(4);const assault=game.objective==='assault'&&missionIntel(game).boss;
+        return {plan,directive,noPhantomBoss,fail,evacuation,success,assault};
+      }finally{progress=previous;save(PROGRESS_KEY,progress);selectedStage=1;mainMenu();}
+    };
     window.__testDebtGate__ = () => {
       start(5);
       const gate=game.groups.find(g=>g.left.op==='−'),initial=gate.left.n;
@@ -1000,6 +1024,8 @@ with sync_playwright() as p:
         assert all(fire.values()), fire
         barrel_combat=page.evaluate('__testBarrelCombat__()')
         assert all(barrel_combat.values()), barrel_combat
+        extraction=page.evaluate('__testExtractionMission__()')
+        assert all(extraction.values()), extraction
         debt_gate=page.evaluate('__testDebtGate__()')
         assert all(debt_gate.values()), debt_gate
         approach_fire=page.evaluate('__testApproachFire__()')
