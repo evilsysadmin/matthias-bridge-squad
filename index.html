@@ -406,7 +406,7 @@
     if(objective==='escort'){
       // Three marked attackers aim at the moving vehicle, not the player.
       // All other hazards remain threats to the squad only.
-      const attackers=objects.filter(o=>o.type==='enemy');
+      const attackers=objects.filter(o=>o.type==='enemy').slice(0,3);
       attackers.forEach((o,i)=>{
         o.convoyThreat=true;o.x=i%2===0?-1.64:1.64;
         o.hp=o.maxHp=32+i*12;
