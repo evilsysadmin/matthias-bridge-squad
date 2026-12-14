@@ -342,7 +342,11 @@
       if(n>=7&&i===1){left={op:'×',n:3};right={op:'+',n:30+n*3};}
       groups.push({type:'gate',z,left,right,used:false,id:i});
       const hazardZ=z+12+(r()-.5)*3,side=r()>.5?1:-1;
-      if(n>=2||i>0)objects.push({type:'hazard',z:hazardZ,x:side*1.62,used:false,strength:Math.ceil(3+n*.8+i),variant:r()>.4?'barrel':'spikes'});
+      if(n>=2||i>0){
+        const variant=r()>.4?'barrel':'spikes',hp=18+n*3+i*2;
+        objects.push({type:'hazard',z:hazardZ,x:side*1.62,used:false,strength:Math.ceil(3+n*.8+i),variant,
+          ...(variant==='barrel'?{hp,maxHp:hp,destroyed:false}:{})});
+      }
       if(n>1&&i<count-1){objects.push({type:'enemy',z:z+17,x:-side*1.64,hp:16+n*4+i*8,maxHp:16+n*4+i*8,strength:3+Math.floor(n*.7),used:false,shotTimer:0,aimX:null,reload:0,firedAt:null,destroyedAt:null});}
     }
     objects.push({type:'crate',z:length*.42,x:n%2?1.62:-1.62,used:false,bonus:0.45+(n>5?0.15:0)});
@@ -425,7 +429,7 @@
     const intel=missionIntel(levelData(n)),items=[];
     const add=(kind,title,hint)=>items.push(`<div class="intel-item" data-kind="${kind}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${intelIcons[kind]}</svg><div><b>${title}</b><small>${hint}</small></div></div>`);
     if(intel.sentries)add('sentry','Tiradores','Esquiva la posición fijada');
-    if(intel.hazards)add('hazard',intel.barrels&&intel.spikes?'Barriles y pinchos':intel.barrels?'Barriles':'Pinchos','Evita los obstáculos');
+    if(intel.hazards)add('hazard',intel.barrels&&intel.spikes?'Barriles y pinchos':intel.barrels?'Barriles':'Pinchos',intel.barrels?'Destruye barriles o esquiva':'Esquiva los pinchos');
     if(intel.penalties)add('penalty','Puertas de penalización','Pueden reducir tus tropas');
     if(intel.multiply)add('multiply','Multiplicadores','Compara las puertas');
     if(intel.supplies)add('supplies','Armamento','Aumenta el ataque');
@@ -902,6 +906,17 @@
     game.fireTargets.push({x:0,z:game.length,kind:'boss'});
     game.shots+=dt*8*aim;
   }
+  const BARREL_FIRE_RANGE=25, TRAP_WARNING_RANGE=18, HAZARD_HIT_WIDTH=1.12;
+  function shootBarrel(o,dt,dz){
+    if(o.variant!=='barrel'||o.used||!Number.isFinite(o.hp)||o.hp<=0||
+      dz<=2||dz>BARREL_FIRE_RANGE||Math.abs(o.x-game.x)>=1.55)return;
+    o.hp=Math.max(0,o.hp-dt*game.troops*game.attack*.8);
+    game.fireTargets.push({x:o.x,z:o.z,kind:'barrel'});game.shots+=dt*10;
+    if(o.hp===0){
+      o.used=true;o.destroyed=true;game.score+=100;
+      floatText(o.x,o.z,'VÍA LIBRE +100','#d7fc97');blast(o.x,o.z,'#ffc079',22);
+    }
+  }
   function applyGate(op){const before=game.troops;game.troops=gateOutcome(game.troops,op);noteTroopLoss(before,'gate');game.peak=Math.max(game.peak,game.troops)}
   function update(dt){if(!game||!(state==='playing'||state==='boss'))return;game.fireTargets=[];game.elapsed+=dt;let movement=0;if(keys.has('a')||keys.has('arrowleft'))movement-=1;if(keys.has('d')||keys.has('arrowright'))movement+=1;if(movement){targetX=clamp(targetX+movement*7.8*dt,-3.23,3.23);}const previousX=game.x;game.x=lerp(game.x,targetX,1-Math.exp(-11*dt));game.lateralLean=nextLateralLean(game.lateralLean,game.x-previousX,dt);
     if(state==='playing'){const was=game.world;game.world=Math.min(game.world+game.speed*dt,game.length-14);
@@ -911,7 +926,10 @@
         else if(missed<=-12&&game.gates>1&&t>toastUntil)say('<b>Matthias:</b> Buena elección. Hasta un recluta tiene sus momentos.',3,'pleased');
         else if(game.gates===1&&t>toastUntil)say('<b>Matthias:</b> Más soldados. Más problemas para el enemigo.',2.6);}}
       for(const o of game.objects){if(o.used)continue;const dz=o.z-game.world;
-        if(o.type==='hazard'&&dz<=.85){o.used=true;if(Math.abs(o.x-game.x)<1.12){casualty(o.strength,'¡Una trampa! Mirad por dónde pisáis.');blast(o.x,o.z,'#fd9889',15);if(state==='lost')return;}else{game.score+=30}}
+        if(o.type==='hazard'){
+          shootBarrel(o,dt,dz);
+          if(!o.used&&dz<=.85){o.used=true;if(Math.abs(o.x-game.x)<HAZARD_HIT_WIDTH){casualty(o.strength,'¡Una trampa! Mirad por dónde pisáis.');blast(o.x,o.z,'#fd9889',15);if(state==='lost')return;}else{game.score+=30}}
+        }
         else if(o.type==='crate'&&dz<=.8){o.used=true;if(Math.abs(o.x-game.x)<1.23){game.attack=+(game.attack+o.bonus).toFixed(2);floatText(o.x,o.z,'ATK +'+o.bonus.toFixed(2),'#ffda83');burst(o.x,o.z,'#ffd080',23);if(t>toastUntil)say('<b>Matthias:</b> Armamento nuevo. Ahora sí que empieza la fiesta.',3);audio('boost')}else{floatText(o.x,o.z,'PERDIDO','#b5ced3')}}
         else if(o.type==='enemy'){
           if(o.hp>0&&dz<21&&dz>1&&Math.abs(o.x-game.x)<1.95){o.hp-=dt*game.troops*game.attack*.8;game.shots+=dt*12;game.fireTargets.push({x:o.x,z:o.z,kind:'enemy'});if(Math.random()<dt*13)burst(o.x,o.z,'#ffcb92',3);}
@@ -1333,7 +1351,7 @@
     ctx.ellipse(0,3*q.p,s*.70,s*.24,0,0,Math.PI*2);ctx.fill();
   }
   function drawHazard(o){
-    const q=projected(o.x,o.z),s=40*q.p;if(q.dz< -1||q.dz>130)return;
+    const q=projected(o.x,o.z),s=40*q.p;if(o.destroyed||q.dz< -1||q.dz>130)return;
     ctx.save();ctx.translate(q.x,q.y);ctx.globalAlpha=o.used?.25:1;
     fieldShadow(s,q);
     if(o.variant==='spikes'){
@@ -1357,6 +1375,9 @@
       roundRect(s*.14,-s*1.10,s*.15,s*.09,s*.025,'#374650');
       poly([[-s*.29,-s*.39],[0,-s*.85],[s*.29,-s*.39]],'#edc87e');
       textDraw('!',0,-s*.53,Math.max(7,s*.36),'#442d33');
+      if(!o.used&&o.maxHp&&q.dz<=BARREL_FIRE_RANGE){
+        healthBar(0,-s*1.35,s*1.2,7*q.p,o.hp/o.maxHp,'#ffb779');
+      }
     }
     ctx.restore();
   }
@@ -1472,6 +1493,16 @@
   function drawTacticalWarnings(){
     ctx.save();
     if(state==='playing'){
+      for(const o of game.objects){
+        const dz=o.z-game.world;
+        if(o.type!=='hazard'||o.used||dz<=.85||dz>TRAP_WARNING_RANGE)continue;
+        // The marked footprint matches the actual collision width.
+        const a=projected(o.x-HAZARD_HIT_WIDTH,o.z-1),b=projected(o.x+HAZARD_HIT_WIDTH,o.z-1),
+          c=projected(o.x+HAZARD_HIT_WIDTH,o.z+1),d=projected(o.x-HAZARD_HIT_WIDTH,o.z+1),q=projected(o.x,o.z);
+        poly([[a.x,a.y],[b.x,b.y],[c.x,c.y],[d.x,d.y]],'#ff785c38','#ffae83');
+        textDraw(o.variant==='barrel'?'DISPARA / ESQUIVA':'⚠ ESQUIVA',q.x,q.y-70*q.p,
+          Math.max(10,Math.min(15,18*q.p)),'#ffdfb4');
+      }
       for(const o of game.objects){
         if(o.type!=='enemy'||o.used||o.shotTimer<=0||o.aimX===null||!objectInView(o,game.world))continue;
         const q=projected(o.x,o.z),hit=projected(o.aimX,game.world+4.4),s=46*q.p;
