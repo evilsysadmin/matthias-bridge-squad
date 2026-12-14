@@ -143,6 +143,29 @@ TEST_HTML = HTML.replace(
       mainMenu();
       return {enemyFire,noAim,cageFire,bossFire,rendered,pause,reset};
     };
+    window.__testDebtGate__ = () => {
+      start(5);
+      const gate=game.groups.find(g=>g.left.op==='−'),initial=gate.left.n;
+      for(const o of [...game.groups,...game.objects])o.used=true;
+      gate.used=false;game.world=gate.z-15;game.speed=0;game.troops=30;
+      game.x=1.72;targetX=game.x;update(.5);
+      const offLane=gate.left.n===initial;
+      game.x=-1.72;targetX=game.x;update(.2);
+      const partial=gate.left.op==='−'&&gate.left.n===initial-1&&
+        gateOutcome(30,gate.left)===30-initial+1;
+      const realTarget=game.fireTargets.some(o=>o.kind==='gate');
+      for(let i=0;i<60;i++)update(.05);
+      const redeemed=gate.left.op==='+'&&gate.left.n===8&&gate.left.redeemed===true;
+      const forecast=nextGateForecast().label.includes('IZQ +8');
+      for(let i=0;i<60;i++)update(.05);
+      const noFarm=gate.left.n===8;
+      game.speed=10;game.world=gate.z-.01;const before=game.troops;update(.05);
+      const crossing=gate.used&&game.troops===before+8;
+      start(5);
+      const fresh=game.groups.find(g=>g.left.op==='−');
+      const reset=fresh.left.n===initial&&!fresh.left.redeemed;
+      mainMenu();return {offLane,partial,realTarget,redeemed,forecast,noFarm,crossing,reset};
+    };
     window.__testApproachFire__ = () => {
       start(1);
       const gate=game.groups[0],base=gate.left.n,right=gate.right.n;
@@ -943,6 +966,8 @@ with sync_playwright() as p:
         assert all(recruitment.values()), recruitment
         fire = page.evaluate('__testLiveFire__()')
         assert all(fire.values()), fire
+        debt_gate=page.evaluate('__testDebtGate__()')
+        assert all(debt_gate.values()), debt_gate
         approach_fire=page.evaluate('__testApproachFire__()')
         assert all(approach_fire.values()), approach_fire
         arrival=page.evaluate('__testBossArrival__()')
