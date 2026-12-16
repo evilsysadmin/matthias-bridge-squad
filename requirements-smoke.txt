@@ -1,0 +1,2 @@
+# Browser smoke only; the private candidate pack uses the standard library.
+playwright==1.65.2
