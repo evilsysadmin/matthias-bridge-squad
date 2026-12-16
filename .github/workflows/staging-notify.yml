@@ -1,0 +1,17 @@
+name: Signal private candidate after green main CI
+on:
+  workflow_run:
+    workflows: ['Bridge Squad · browser tests (public Pages delivery disabled)']
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: bridgesquad-staging-notify-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+jobs:
+  signal:
+    uses: evilsysadmin/shadowops-infra/.github/workflows/game-staging-signal.yml@a961201748dd50c325bd650a893c463ab5cc0c41
+    secrets:
+      infra_actions_token: ${{ secrets.SHADOWOPS_INFRA_ACTIONS_TOKEN }}
