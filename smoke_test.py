@@ -143,6 +143,31 @@ TEST_HTML = HTML.replace(
       mainMenu();
       return {enemyFire,noAim,cageFire,bossFire,rendered,pause,reset};
     };
+    window.__testBarrelChain__ = () => {
+      start(7);
+      const built=game.objects.some(a=>a.variant==='barrel'&&game.objects.some(b=>a!==b&&b.variant==='barrel'&&Math.abs(a.z-b.z)<=7&&Math.abs(a.x-b.x)<=3.5));
+      for(const g of game.groups)g.used=true;
+      const barrel=(z,x)=>({type:'hazard',variant:'barrel',z,x,hp:12,maxHp:12,used:false,destroyed:false});
+      const enemy=(z,x,hp)=>({type:'enemy',z,x,hp,maxHp:hp,used:false,shotTimer:.9,aimX:0,reload:0});
+      const a=barrel(60,-1.62),b=barrel(66,1.62),c=barrel(72,-1.62);
+      const victim=enemy(77,1.62,35),tough=enemy(54,1.62,80),far=enemy(90,1.62,35);
+      const depot={...barrel(61,1.62),demolition:1},spikes={...barrel(62,1.62),variant:'spikes'};
+      const cage={type:'cage',z:63,x:1.62,hp:30,used:false},crate={type:'crate',z:63,x:1.62,hp:25,used:false};
+      const dormant={...enemy(65,1.62,10),wave:2};
+      game.objects=[a,b,c,victim,tough,far,depot,spikes,cage,crate,dormant];
+      game.world=45;game.speed=0;game.troops=30;game.x=a.x;targetX=a.x;
+      // Use the real firing path. Keep other independent fire out of the fixture.
+      shootBarrel(a,.5,15);
+      const chain=[a,b,c].every(o=>o.used&&o.destroyed&&o.hp===0);
+      const kill=victim.used&&victim.hp===0&&victim.shotTimer===0&&victim.aimX===null&&game.kills===1;
+      const damage=tough.hp===35&&!tough.used&&far.hp===35;
+      const protectedObjects=depot.hp===12&&spikes.hp===12&&cage.hp===30&&crate.hp===25&&dormant.hp===10;
+      const reward=game.score===450;
+      detonateBarrel(a);detonateBarrel(b);retireEnemy(victim);
+      const once=game.score===450&&game.kills===1&&game.troops===30;
+      start(7);const reset=game.objects.filter(o=>o.variant==='barrel').every(o=>!o.destroyed&&o.hp===o.maxHp);
+      mainMenu();return {built,chain,kill,damage,protectedObjects,reward,once,reset};
+    };
     window.__testBarrelCombat__ = () => {
       start(2);
       const barrel=game.objects.find(o=>o.type==='hazard');
@@ -1177,6 +1202,8 @@ with sync_playwright() as p:
         assert all(recruitment.values()), recruitment
         fire = page.evaluate('__testLiveFire__()')
         assert all(fire.values()), fire
+        barrel_chain=page.evaluate('__testBarrelChain__()')
+        assert all(barrel_chain.values()), barrel_chain
         barrel_combat=page.evaluate('__testBarrelCombat__()')
         assert all(barrel_combat.values()), barrel_combat
         final_boss=page.evaluate('__testFinalBossParts__()')
