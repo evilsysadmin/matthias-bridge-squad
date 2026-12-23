@@ -143,6 +143,288 @@ TEST_HTML = HTML.replace(
       mainMenu();
       return {enemyFire,noAim,cageFire,bossFire,rendered,pause,reset};
     };
+    window.__testBarrelChain__ = () => {
+      start(7);
+      const built=game.objects.some(a=>a.variant==='barrel'&&game.objects.some(b=>a!==b&&b.variant==='barrel'&&Math.abs(a.z-b.z)<=7&&Math.abs(a.x-b.x)<=3.5));
+      for(const g of game.groups)g.used=true;
+      const barrel=(z,x)=>({type:'hazard',variant:'barrel',z,x,hp:12,maxHp:12,used:false,destroyed:false});
+      const enemy=(z,x,hp)=>({type:'enemy',z,x,hp,maxHp:hp,used:false,shotTimer:.9,aimX:0,reload:0});
+      const a=barrel(60,-1.62),b=barrel(66,1.62),c=barrel(72,-1.62);
+      const victim=enemy(77,1.62,35),tough=enemy(54,1.62,80),far=enemy(90,1.62,35);
+      const depot={...barrel(61,1.62),demolition:1},spikes={...barrel(62,1.62),variant:'spikes'};
+      const cage={type:'cage',z:63,x:1.62,hp:30,used:false},crate={type:'crate',z:63,x:1.62,hp:25,used:false};
+      const dormant={...enemy(65,1.62,10),wave:2};
+      game.objects=[a,b,c,victim,tough,far,depot,spikes,cage,crate,dormant];
+      game.world=45;game.speed=0;game.troops=30;game.x=a.x;targetX=a.x;
+      // Use the real firing path. Keep other independent fire out of the fixture.
+      shootBarrel(a,.5,15);
+      const chain=[a,b,c].every(o=>o.used&&o.destroyed&&o.hp===0);
+      const kill=victim.used&&victim.hp===0&&victim.shotTimer===0&&victim.aimX===null&&game.kills===1;
+      const damage=tough.hp===35&&!tough.used&&far.hp===35;
+      const protectedObjects=depot.hp===12&&spikes.hp===12&&cage.hp===30&&crate.hp===25&&dormant.hp===10;
+      const reward=game.score===450;
+      detonateBarrel(a);detonateBarrel(b);retireEnemy(victim);
+      const once=game.score===450&&game.kills===1&&game.troops===30;
+      start(7);const reset=game.objects.filter(o=>o.variant==='barrel').every(o=>!o.destroyed&&o.hp===o.maxHp);
+      mainMenu();return {built,chain,kill,damage,protectedObjects,reward,once,reset};
+    };
+    window.__testBarrelCombat__ = () => {
+      start(2);
+      const barrel=game.objects.find(o=>o.type==='hazard');
+      for(const o of [...game.groups,...game.objects])o.used=true;
+      Object.assign(barrel,{used:false,variant:'barrel',hp:12,maxHp:12,destroyed:false});
+      game.speed=0;game.troops=30;game.world=barrel.z-15;
+      game.x=-barrel.x;targetX=game.x;update(.05);
+      const offLane=barrel.hp===12;
+      const paintWarning=()=>{ctx.fillStyle='#182a30';ctx.fillRect(0,0,W,H);drawTacticalWarnings();return canvas.toDataURL();};
+      const hazardWarning=paintWarning();
+      barrel.used=true;const clearWarning=paintWarning();barrel.used=false;
+      const warningVisible=hazardWarning!==clearWarning;
+      game.x=barrel.x;targetX=game.x;update(.05);
+      const hit=barrel.hp<12&&game.fireTargets.some(o=>o.kind==='barrel');
+      for(let i=0;i<30;i++)update(.05);
+      const destroyed=barrel.used&&barrel.destroyed&&barrel.hp===0&&game.score===100;
+      const before=game.troops;game.world=barrel.z;update(.05);
+      const safeCross=game.troops===before&&game.score===100;
+      Object.assign(barrel,{used:false,destroyed:false,variant:'barrel',hp:12});
+      game.world=barrel.z-.3;update(.05);
+      const tooLate=barrel.used&&!barrel.destroyed&&game.troops===before-barrel.strength;
+      Object.assign(barrel,{used:false,destroyed:false,variant:'spikes',hp:12});
+      game.world=barrel.z-10;update(.05);
+      const spikesNotShootable=barrel.hp===12&&!game.fireTargets.some(o=>o.kind==='barrel');
+      game.x=-barrel.x;targetX=game.x;game.world=barrel.z-.3;
+      const survivors=game.troops;update(.05);
+      const dodge=barrel.used&&game.troops===survivors&&game.score===130;
+      start(2);const fresh=game.objects.filter(o=>o.variant==='barrel').every(o=>o.hp===o.maxHp&&!o.destroyed);
+      mainMenu();return {offLane,warningVisible,hit,destroyed,safeCross,tooLate,spikesNotShootable,dodge,fresh};
+    };
+    window.__testFinalBossParts__ = () => {
+      const previous=JSON.parse(JSON.stringify(progress));
+      try{
+        start(12);
+        const parts=game.bossParts;
+        const setup=parts.length===2&&parts.every(p=>p.hp===105)&&bossVolleyDamage()===9;
+        for(const o of [...game.groups,...game.objects])o.used=true;
+        game.speed=0;game.troops=100;game.world=game.length-32;game.x=0;targetX=0;
+        const hull=game.bossHp;update(.05);
+        const shieldedApproach=game.bossHp===hull&&game.fireTargets.length===0;
+        game.x=parts[0].x;targetX=game.x;update(.05);
+        const earlyPart=parts[0].hp<105&&parts[1].hp===105&&game.bossHp===hull;
+        state='boss';game.world=game.length-14;game.bossPhase=1;
+        game.x=0;targetX=0;update(.05);
+        const shieldedFinal=game.bossHp===hull;
+        game.x=parts[0].x;targetX=game.x;
+        for(let i=0;i<40;i++)update(.05);
+        const one=parts[0].hp===0&&parts[1].hp===105&&bossVolleyDamage()===6&&game.bossHp===hull;
+        game.x=parts[1].x;targetX=game.x;
+        for(let i=0;i<50;i++)update(.05);
+        const both=liveBossParts().length===0&&bossVolleyDamage()===3&&game.bossHp===hull;
+        const score=game.score;game.x=0;targetX=0;update(.05);
+        const core=game.bossHp<hull&&game.score===score;
+        game.bossHp=.01;update(.05);
+        const win=state==='won'&&progress.wins===previous.wins+1;
+        start(12);const reset=game.bossParts.every(p=>p.hp===105);
+        start(1);const ordinary=game.bossParts.length===0&&bossVolleyDamage()===4;
+        return {setup,shieldedApproach,earlyPart,shieldedFinal,one,both,core,win,reset,ordinary};
+      }finally{progress=previous;save(PROGRESS_KEY,progress);selectedStage=1;mainMenu();}
+    };
+    window.__testArmamentCrate__ = () => {
+      start(3);
+      const crate=game.objects.find(o=>o.type==='crate');
+      for(const o of [...game.groups,...game.objects])if(o!==crate)o.used=true;
+      game.speed=0;game.troops=30;game.world=crate.z-40;game.x=crate.x;targetX=game.x;
+      const hp=crate.hp,atk=game.attack;
+      update(.05);const far=crate.hp===hp&&game.attack===atk;
+      game.world=crate.z-15;game.x=-crate.x;targetX=game.x;update(.05);
+      const wrongLane=crate.hp===hp&&game.attack===atk;
+      game.x=crate.x;targetX=game.x;update(.05);
+      const hit=crate.hp<hp&&game.attack===atk&&game.fireTargets.some(o=>o.kind==='crate');
+      for(let i=0;i<30;i++)update(.05);
+      const opened=crate.opened&&crate.used&&crate.hp===0&&game.attack===+(atk+crate.bonus).toFixed(2);
+      const earned=game.attack;
+      for(let i=0;i<40;i++)update(.05);
+      game.world=crate.z;update(.05);
+      const once=game.attack===earned;
+      start(3);const fresh=game.objects.find(o=>o.type==='crate');
+      const reset=!fresh.used&&!fresh.opened&&fresh.hp===fresh.maxHp&&game.attack===1;
+      for(const o of [...game.groups,...game.objects])if(o!==fresh)o.used=true;
+      game.speed=0;game.world=fresh.z-.3;game.x=fresh.x;targetX=game.x;update(.05);
+      const missed=fresh.used&&!fresh.opened&&game.attack===1;
+      mainMenu();return {far,wrongLane,hit,opened,once,reset,missed};
+    };
+    window.__testEscortMission__ = () => {
+      const previous=JSON.parse(JSON.stringify(progress));
+      try{
+        start(6);
+        const threats=game.objects.filter(o=>o.convoyThreat);
+        const plan=game.objective==='escort'&&missionIntel(game).escort&&!missionIntel(game).boss&&threats.length===3&&
+          !game.renderOrder.some(o=>o.type==='boss');
+        for(const o of [...game.groups,...game.objects])if(!o.convoyThreat)o.used=true;
+        const first=threats[0];game.speed=0;game.troops=60;game.heroGuard=true;
+        game.world=first.z-20;game.x=-first.x;targetX=game.x;update(.05);
+        const warning=first.shotTimer>0&&sentryDirective().includes('CONVOY EN MIRA');
+        game.x=first.x;targetX=game.x;
+        for(let i=0;i<30;i++)update(.05);
+        const protectedByFire=first.used&&game.convoyHp===100&&game.heroGuard;
+        const second=threats[1];game.world=second.z-20;game.x=-second.x;targetX=game.x;
+        const before=game.troops;
+        for(let i=0;i<40;i++)update(.05);
+        const hit=game.convoyHp===60&&game.troops===before&&game.heroGuard&&game.convoyHits===1;
+        for(let i=0;i<40;i++)update(.05);
+        const once=game.convoyHp===60;
+        for(const o of threats)o.used=true;
+        game.world=game.length-14-.01;game.speed=10;update(.05);
+        const success=state==='won'&&game.bossDestroyedAt===null&&progress.wins===previous.wins+1;
+        start(6);const reset=game.convoyHp===100&&game.convoyHits===0;
+        for(const o of [...game.groups,...game.objects])if(!o.convoyThreat)o.used=true;
+        game.speed=0;game.heroGuard=true;
+        for(const o of game.objects.filter(o=>o.convoyThreat)){
+          game.world=o.z-20;game.x=-o.x;targetX=game.x;
+          for(let i=0;i<40&&state==='playing';i++)update(.05);
+          o.used=true;
+        }
+        const lost=state==='lost'&&game.convoyHp===0&&game.troops>0&&game.heroGuard&&progress.wins===previous.wins+1;
+        return {plan,warning,protectedByFire,hit,once,success,reset,lost};
+      }finally{progress=previous;save(PROGRESS_KEY,progress);selectedStage=1;mainMenu();}
+    };
+    window.__testSurvivalMission__ = () => {
+      const previous=JSON.parse(JSON.stringify(progress));
+      try{
+        start(10);
+        const plan=game.objective==='survival'&&!missionIntel(game).boss&&missionIntel(game).waves===3&&
+          game.renderOrder.some(o=>o.type==='defense')&&!game.renderOrder.some(o=>o.type==='boss');
+        const waves=game.objects.filter(o=>o.wave);
+        const dormant=waves.every(o=>!waveVisible(o));
+        for(const o of [...game.groups,...game.objects])if(!o.wave)o.used=true;
+        game.world=game.length-14-.01;game.speed=10;game.troops=100;
+        update(.05);
+        const entered=state==='playing'&&game.survivalActive&&game.survivalWave===1&&waves.filter(waveVisible).length===1;
+        const world=game.world,first=waves[0],hp=first.hp;game.x=first.x;targetX=first.x;
+        update(.05);
+        const shot=first.hp<hp&&game.fireTargets.some(o=>o.kind==='enemy');
+        const timer=game.survivalClock;state='paused';update(1);
+        const paused=game.survivalClock===timer;state='playing';
+        for(let i=0;i<80;i++)update(.05);
+        const second=game.survivalWave===2&&game.survivalCleared===1&&game.world===world&&waves.filter(waveVisible).length===1;
+        for(let i=0;i<80;i++)update(.05);
+        const third=game.survivalWave===3&&game.survivalCleared===2&&waves.filter(waveVisible).length===2;
+        for(let i=0;i<80;i++)update(.05);
+        const success=state==='won'&&game.survivalCleared===3&&game.bossDestroyedAt===null&&
+          progress.wins===previous.wins+1;
+        start(10);const reset=!game.survivalActive&&game.survivalWave===0&&game.survivalCleared===0;
+        for(const o of [...game.groups,...game.objects])if(!o.wave)o.used=true;
+        game.world=game.length-14-.01;game.speed=10;game.troops=1;game.x=3;targetX=3;
+        update(.05);
+        for(let i=0;i<40&&state==='playing';i++)update(.05);
+        const lost=state==='lost'&&game.survivalCleared===0&&progress.wins===previous.wins+1;
+        return {plan,dormant,entered,shot,paused,second,third,success,reset,lost};
+      }finally{progress=previous;save(PROGRESS_KEY,progress);selectedStage=1;mainMenu();}
+    };
+    window.__testDemolitionMission__ = () => {
+      const previous=JSON.parse(JSON.stringify(progress));
+      try{
+        start(8);
+        const targets=game.objects.filter(o=>o.demolition);
+        const plan=game.objective==='demolition'&&targets.length===2&&targets[0].x<0&&targets[1].x>0&&missionIntel(game).demolitions===2;
+        for(const o of [...game.groups,...game.objects])if(!o.demolition)o.used=true;
+        const [first,second]=targets;
+        game.speed=0;game.world=first.z-10;game.troops=60;
+        game.x=-first.x;targetX=game.x;update(.05);
+        const offLane=first.hp===first.maxHp&&demolitionProgress(game).done===0;
+        game.x=first.x;targetX=game.x;
+        for(let i=0;i<30;i++)update(.05);
+        const firstHit=first.destroyed&&demolitionProgress(game).done===1&&bossDirective().label.includes('DERECHA');
+        game.world=second.z-.3;game.x=-second.x;targetX=game.x;update(.05);
+        const missed=state==='lost'&&game.troops>0&&progress.wins===previous.wins&&demolitionProgress(game).missed;
+        start(8);const fresh=game.objects.filter(o=>o.demolition);
+        const reset=fresh.every(o=>!o.used&&!o.destroyed&&o.hp===o.maxHp);
+        for(const o of [...game.groups,...game.objects])if(!o.demolition)o.used=true;
+        game.speed=0;game.troops=60;
+        for(const o of fresh){
+          game.world=o.z-10;game.x=o.x;targetX=o.x;
+          for(let i=0;i<30;i++)update(.05);
+        }
+        const complete=demolitionProgress(game).done===2&&game.score===500;
+        game.world=game.length-14-.01;game.speed=10;update(.05);
+        const boss=state==='boss'&&game.bossHp>0;
+        return {plan,offLane,firstHit,missed,reset,complete,boss};
+      }finally{progress=previous;save(PROGRESS_KEY,progress);selectedStage=1;mainMenu();}
+    };
+    window.__testExtractionMission__ = () => {
+      const previous=JSON.parse(JSON.stringify(progress));
+      try{
+        start(5);
+        const plan=game.objective==='extraction'&&!missionIntel(game).boss&&
+          game.renderOrder.some(o=>o.type==='extraction')&&!game.renderOrder.some(o=>o.type==='boss');
+        const directive=bossDirective().label.includes('LIBERA AL HÉROE');
+        for(const o of [...game.groups,...game.objects])o.used=true;
+        game.world=game.length-30;game.speed=0;game.x=0;targetX=0;
+        const hp=game.bossHp;update(.05);
+        const noPhantomBoss=game.bossHp===hp&&!game.fireTargets.some(o=>o.kind==='boss');
+        game.world=game.length-14-.01;game.speed=10;update(.05);
+        const fail=state==='lost'&&game.troops>0&&progress.wins===previous.wins;
+        start(5);
+        for(const o of [...game.groups,...game.objects])o.used=true;
+        game.hero=true;game.heroGuard=false;
+        const evacuation=bossDirective().label.includes('EXTRACCIÓN');
+        game.world=game.length-14-.01;game.speed=10;update(.05);
+        const success=state==='won'&&game.bossDestroyedAt===null&&
+          progress.wins===previous.wins+1&&missionDebrief(true).awards[0].detail==='Héroe evacuado';
+        start(4);const assault=game.objective==='assault'&&missionIntel(game).boss;
+        return {plan,directive,noPhantomBoss,fail,evacuation,success,assault};
+      }finally{progress=previous;save(PROGRESS_KEY,progress);selectedStage=1;mainMenu();}
+    };
+    window.__testDebtGate__ = () => {
+      start(5);
+      const gate=game.groups.find(g=>g.left.op==='−'),initial=gate.left.n;
+      for(const o of [...game.groups,...game.objects])o.used=true;
+      gate.used=false;game.world=gate.z-15;game.speed=0;game.troops=30;
+      game.x=1.72;targetX=game.x;update(.5);
+      const offLane=gate.left.n===initial;
+      game.x=-1.72;targetX=game.x;update(.2);
+      const partial=gate.left.op==='−'&&gate.left.n===initial-1&&
+        gateOutcome(30,gate.left)===30-initial+1;
+      const realTarget=game.fireTargets.some(o=>o.kind==='gate');
+      for(let i=0;i<60;i++)update(.05);
+      const redeemed=gate.left.op==='+'&&gate.left.n===8&&gate.left.redeemed===true;
+      const forecast=nextGateForecast().label.includes('IZQ +8');
+      for(let i=0;i<60;i++)update(.05);
+      const noFarm=gate.left.n===8;
+      game.speed=10;game.world=gate.z-.01;const before=game.troops;update(.05);
+      const crossing=gate.used&&game.troops===before+8;
+      start(5);
+      const fresh=game.groups.find(g=>g.left.op==='−');
+      const reset=fresh.left.n===initial&&!fresh.left.redeemed;
+      mainMenu();return {offLane,partial,realTarget,redeemed,forecast,noFarm,crossing,reset};
+    };
+    window.__testApproachFire__ = () => {
+      start(1);
+      const gate=game.groups[0],base=gate.left.n,right=gate.right.n;
+      game.speed=0;game.world=gate.z-15;game.x=-1.72;targetX=game.x;
+      game.troops=30;
+      for(let i=0;i<60;i++)update(.05);
+      const gateCapped=gate.left.n===base+6&&gate.left.recruited===6;
+      const oppositeUntouched=gate.right.n===right;
+      const forecastLive=nextGateForecast().label.includes('+'+(base+6));
+      game.x=1.72;targetX=game.x;
+      for(let i=0;i<60;i++)update(.05);
+      const multiplierUntouched=gate.right.n===right;
+      game.x=-1.72;targetX=game.x;game.speed=10;game.world=gate.z-.01;
+      const troops=game.troops;update(.05);
+      const actualReward=game.troops===troops+base+6;
+      for(const o of [...game.groups,...game.objects])o.used=true;
+      game.world=game.length-60;game.speed=0;game.x=0;targetX=0;
+      const hp=game.bossHp;update(.05);
+      const outOfRange=game.bossHp===hp;
+      game.world=game.length-35;game.x=3;targetX=3;update(.05);
+      const offLane=game.bossHp===hp;
+      game.x=0;targetX=0;update(.05);
+      const earlyFire=game.bossHp<hp&&game.fireTargets.some(o=>o.kind==='boss');
+      for(let i=0;i<1000;i++)update(.05);
+      const floor=game.bossHp===game.bossHP*.55&&state==='playing';
+      start(1);const reset=game.groups[0].left.n===base&&game.bossHp===game.bossHP;
+      mainMenu();return {gateCapped,oppositeUntouched,forecastLive,multiplierUntouched,actualReward,outOfRange,offLane,earlyFire,floor,reset};
+    };
     window.__testRecruitmentArt__ = () => {
       start(1);
       const gate=game.groups[0],cage=game.objects.find(o=>o.type==='cage');
@@ -327,7 +609,9 @@ TEST_HTML = HTML.replace(
         start(i+1);
         const original=[...game.groups,...game.objects].sort((a,b)=>b.z-a.z);
         return game.renderOrder.length===original.length+1&&
-          game.renderOrder[0].type==='boss'&&original.every((o,j)=>game.renderOrder[j+1]===o);
+          game.renderOrder[0].type===([5,6].includes(i+1)?'extraction':i+1===10?'defense':'boss')&&
+          game.renderOrder[0].z===([5,6].includes(i+1)?game.length-8:i+1===10?game.length+10:game.length)&&
+          original.every((o,j)=>game.renderOrder[j+1]===o);
       }).every(Boolean);
       start(2);const list=game.renderOrder;
       const gate=game.groups[0];gate.used=true;
@@ -429,6 +713,8 @@ TEST_HTML = HTML.replace(
       };
       try{
         start(2);const enemy=game.objects.find(o=>o.type==='enemy');
+        // Isolate sentry and artillery from the new independent hazard layer.
+        for(const o of game.objects)if(o.type==='hazard')o.used=true;
         game.world=enemy.z-12;enemy.shotTimer=.7;enemy.aimX=-1.65;
         setGraphicsMode('high');const sentry=paint();
         setGraphicsMode('low');const parity=sentry===paint();
@@ -703,12 +989,13 @@ TEST_HTML = HTML.replace(
           // the volley resolves. No teleporting or damage bypass.
           const sentry=game.objects.find(o=>o.type==='enemy' &&
              !o.used && o.shotTimer>0 && o.aimX!==null);
-          targetX=sentry?(sentry.aimX>=0?-2.85:2.85):x;
+          const objective=game.objects.find(o=>(o.demolition||o.convoyThreat&&!o.convoyFired)&&!o.used&&o.z-game.world>0&&o.z-game.world<=28);
+          targetX=objective?objective.x:sentry?(sentry.aimX>=0?-2.85:2.85):x;
         }else if(state==="boss" && tacticalBoss){
           // Fire down the center unless a red marker locks that lane;
           // then move across the telegraphed artillery footprint.
           const desired=game.bossPhase===2
-            ? (game.bossAim>=0?-2.85:2.85) : 0;
+            ? (game.bossAim>=0?-2.85:2.85) : (liveBossParts()[0]?.x??0);
           targetX=desired;
           game.x=desired;
         }
@@ -940,6 +1227,26 @@ with sync_playwright() as p:
         assert all(recruitment.values()), recruitment
         fire = page.evaluate('__testLiveFire__()')
         assert all(fire.values()), fire
+        barrel_chain=page.evaluate('__testBarrelChain__()')
+        assert all(barrel_chain.values()), barrel_chain
+        barrel_combat=page.evaluate('__testBarrelCombat__()')
+        assert all(barrel_combat.values()), barrel_combat
+        final_boss=page.evaluate('__testFinalBossParts__()')
+        assert all(final_boss.values()), final_boss
+        armament=page.evaluate('__testArmamentCrate__()')
+        assert all(armament.values()), armament
+        escort=page.evaluate('__testEscortMission__()')
+        assert all(escort.values()), escort
+        survival=page.evaluate('__testSurvivalMission__()')
+        assert all(survival.values()), survival
+        demolition=page.evaluate('__testDemolitionMission__()')
+        assert all(demolition.values()), demolition
+        extraction=page.evaluate('__testExtractionMission__()')
+        assert all(extraction.values()), extraction
+        debt_gate=page.evaluate('__testDebtGate__()')
+        assert all(debt_gate.values()), debt_gate
+        approach_fire=page.evaluate('__testApproachFire__()')
+        assert all(approach_fire.values()), approach_fire
         arrival=page.evaluate('__testBossArrival__()')
         assert all(arrival.values()), arrival
         # Read the initial HUD synchronously before any animation frame can advance it.
