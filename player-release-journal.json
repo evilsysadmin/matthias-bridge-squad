@@ -1,3 +1,4 @@
 [
+  {"id":"distinct-boss-sounds","kind":"improvement","text":"Cada tipo de jefe suena distinto al preparar un ataque, disparar y caer."},
   {"id":"bridge-update-notes","kind":"new","text":"Las actualizaciones de staging muestran las novedades del juego antes de recargar."}
 ]
